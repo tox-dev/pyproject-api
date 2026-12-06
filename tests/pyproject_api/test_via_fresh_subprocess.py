@@ -86,3 +86,23 @@ def test_backend_path_keeps_existing_pythonpath(tmp_path: Path, monkeypatch: pyt
     result: Final[SdistResult] = frontend.build_sdist(tmp_path / "dist")
 
     assert result.sdist == tmp_path / "dist" / "demo-1.0.tar.gz"
+
+
+@pytest.mark.parametrize("name", ["_backend", "_util"])
+def test_backend_path_module_not_shadowed_by_frontend_files(tmp_path: Path, name: str) -> None:
+    # the backend runs as a script, so Python puts the pyproject_api folder first on sys.path
+    (tmp_path / "pyproject.toml").write_text(
+        f'[build-system]\nrequires=[]\nbuild-backend = "{name}"\nbackend-path=["."]', encoding="utf-8"
+    )
+    (tmp_path / f"{name}.py").write_text(
+        dedent("""\
+            def build_sdist(sdist_directory, config_settings=None):
+                return "demo-1.0.tar.gz"
+        """),
+        encoding="utf-8",
+    )
+
+    frontend: Final[SubprocessFrontend] = SubprocessFrontend(*SubprocessFrontend.create_args_from_folder(tmp_path)[:-1])
+    result: Final[SdistResult] = frontend.build_sdist(tmp_path / "dist")
+
+    assert result.sdist == tmp_path / "dist" / "demo-1.0.tar.gz"
