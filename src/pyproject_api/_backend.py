@@ -166,6 +166,11 @@ def read_line(fd=0):  # simplint: ignore[missing-from-all]  # backend-only input
 
 
 if __name__ == "__main__":
+    # Python puts a script's folder first on sys.path, where this file's siblings would shadow a backend of the same
+    # name (such as an in-tree _backend.py)
+    here = os.path.normcase(os.path.dirname(os.path.realpath(__file__)))  # ruff:ignore[os-path-dirname]  # Python 2.7
+    if os.path.normcase(os.path.realpath(sys.path[0])) == here:
+        del sys.path[0]
     # printed paths may hold characters the stdout encoding cannot represent
     sys.stdout.reconfigure(errors="backslashreplace")  # type: ignore[unresolved-attribute]  # stub says TextIO
     sys.exit(run(sys.argv[1:]))
