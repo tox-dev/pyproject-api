@@ -5,6 +5,28 @@ Release History
 
 .. towncrier release notes start
 
+.. _release-1-12-7:
+
+v1.12.7 (2026-12-06)
+--------------------
+
+.. _release-1-12-7-fixed:
+
+Fixed
+^^^^^
+
+- Import the build backend the project names, even when its module shares a name with one of pyproject-api's own files,
+  such as an in-tree ``_backend.py``; the backend process no longer puts the ``pyproject_api`` package folder first on
+  ``sys.path`` (:pr:`387`) by :user:`vinilpolepalli` and :user:`gaborbernat`.
+
+.. _release-1-12-7-performance:
+
+Performance
+^^^^^^^^^^^
+
+- Importing ``pyproject-api`` and opening CLI help are faster on Python 3.15 because unused modules load when needed
+  (:pr:`377`) by :user:`gaborbernat`.
+
 .. _release-1-12-6:
 
 v1.12.6 (2026-11-18)
