@@ -49,6 +49,7 @@ class SubprocessFrontend(Frontend):
     @contextmanager
     def _send_msg(self, cmd: str, result_file: Path, msg: str) -> Generator[SubprocessCmdStatus, None, None]:  # ruff:ignore[unused-method-argument]  # mirrors the Frontend._send_msg signature
         env = os.environ.copy()
+        # PYTHONPATH would split a backend path at its own path-list separator, so the backend script reads a JSON list
         env["_PYPROJECT_API_BACKEND_PATH"] = json.dumps([str(i) for i in self._backend_paths])
         process = Popen(  # ruff:ignore[subprocess-without-shell-equals-true]  # fixed argv, no shell
             args=[self.executable, *self.backend_args],
