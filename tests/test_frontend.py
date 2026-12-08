@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import pickle  # ruff:ignore[suspicious-pickle-import]  # tests that the exception survives pickling
 import re
 import subprocess  # ruff:ignore[suspicious-subprocess-import]  # runs the frontend in a child process
@@ -51,6 +52,22 @@ def test_relative_project_folder(local_builder: Callable[[str], Path], monkeypat
         """)
     monkeypatch.chdir(root.parent)
     frontend = SubprocessFrontend(*SubprocessFrontend.create_args_from_folder(Path(root.name))[:-1])
+
+    assert frontend.get_requires_for_build_wheel().requires == (Requirement("wheel"),)
+
+
+def test_backend_path_with_path_separator(local_builder: Callable[[str], Path]) -> None:
+    root = local_builder("""
+        def get_requires_for_build_wheel(config_settings=None):
+            return ["wheel"]
+        """)
+    backend = root / f"backend{os.pathsep}folder"
+    backend.mkdir()
+    (root / "build_tester.py").rename(backend / "build_tester.py")
+    (root / "pyproject.toml").write_text(
+        f'[build-system]\nrequires=[]\nbuild-backend="build_tester"\nbackend-path=["{backend.name}"]'
+    )
+    frontend = SubprocessFrontend(*SubprocessFrontend.create_args_from_folder(root)[:-1])
 
     assert frontend.get_requires_for_build_wheel().requires == (Requirement("wheel"),)
 
