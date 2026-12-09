@@ -5,6 +5,27 @@ Release History
 
 .. towncrier release notes start
 
+.. _release-1-13-0:
+
+v1.13.0 (2026-12-09)
+--------------------
+
+.. _release-1-13-0-added:
+
+Added
+^^^^^
+
+- An in-tree ``backend-path`` directory whose name holds ``;`` (Windows) or ``:`` (elsewhere) is now importable
+  (:pr:`388`) by :user:`Muneer320` and :user:`gaborbernat`.
+
+.. _release-1-13-0-changes:
+
+Changes
+^^^^^^^
+
+- ``backend-path`` directories now go on the backend's ``sys.path`` instead of ``PYTHONPATH``, so processes the backend
+  starts no longer inherit them (:pr:`388`) by :user:`Muneer320` and :user:`gaborbernat`.
+
 .. _release-1-12-7:
 
 v1.12.7 (2026-12-06)
