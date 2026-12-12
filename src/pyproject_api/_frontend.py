@@ -165,8 +165,9 @@ class Frontend(ABC):
             backend_paths = ()
             requires = cls.LEGACY_REQUIRES
             build_backend = cls.LEGACY_BUILD_BACKEND
-        # Historical configurations may include trailing colons.
-        backend_module, _, backend_obj = build_backend.rstrip(":").partition(":")
+        backend_module, separator, backend_obj = build_backend.partition(":")
+        # Older projects can have trailing colons after the backend object.
+        backend_obj = backend_obj.rstrip(":")
         if not backend_module or ":" in backend_obj:
             msg = f"build-system.build-backend must use the module or module:object form, got {build_backend!r}"
             raise ValueError(msg)
@@ -174,7 +175,7 @@ class Frontend(ABC):
             folder,
             backend_paths,
             backend_module,
-            backend_obj or None,
+            backend_obj if separator else None,
             requires,
             True,
         )

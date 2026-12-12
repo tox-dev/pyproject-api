@@ -45,16 +45,6 @@ def test_missing_backend(local_builder: Callable[[str], Path]) -> None:
     assert "ModuleNotFoundError: No module named " in exc.err
 
 
-@pytest.mark.parametrize("backend", ["", ":build", "example::extra", "example:build:extra"])
-def test_create_args_from_folder_rejects_invalid_backend_reference(tmp_path: Path, backend: str) -> None:
-    (tmp_path / "pyproject.toml").write_text(
-        f'[build-system]\nrequires = []\nbuild-backend = "{backend}"\n', encoding="utf-8"
-    )
-
-    with pytest.raises(ValueError, match=r"build-system\.build-backend.*module"):
-        SubprocessFrontend.create_args_from_folder(tmp_path)
-
-
 def test_relative_project_folder(local_builder: Callable[[str], Path], monkeypatch: pytest.MonkeyPatch) -> None:
     root = local_builder("""
         def get_requires_for_build_wheel(config_settings=None):
@@ -422,6 +412,35 @@ def test_create_args_from_folder_rejects_bad_build_system_type(tmp_path: Path, t
     (tmp_path / "pyproject.toml").write_text(toml)
     with pytest.raises(ValueError, match=rf"^{re.escape(message)}$"):
         SubprocessFrontend.create_args_from_folder(tmp_path)
+
+
+@pytest.mark.parametrize(
+    "backend",
+    [
+        pytest.param("", id="empty"),
+        pytest.param(":build", id="missing-module"),
+        pytest.param("example::extra", id="empty-object"),
+        pytest.param("example:build:extra", id="second-object"),
+    ],
+)
+def test_create_args_from_folder_rejects_invalid_backend_reference(tmp_path: Path, backend: str) -> None:
+    (tmp_path / "pyproject.toml").write_text(f'[build-system]\nbuild-backend = "{backend}"')
+    message = f"build-system.build-backend must use the module or module:object form, got {backend!r}"
+    with pytest.raises(ValueError, match=rf"^{re.escape(message)}$"):
+        SubprocessFrontend.create_args_from_folder(tmp_path)
+
+
+@pytest.mark.parametrize(
+    ("backend", "expected"),
+    [
+        pytest.param("example", None, id="module"),
+        pytest.param("example:", "", id="empty-object"),
+        pytest.param("example:build::", "build", id="trailing-colons"),
+    ],
+)
+def test_create_args_from_folder_backend_object(tmp_path: Path, backend: str, expected: str | None) -> None:
+    (tmp_path / "pyproject.toml").write_text(f'[build-system]\nbuild-backend = "{backend}"')
+    assert SubprocessFrontend.create_args_from_folder(tmp_path)[2:4] == ("example", expected)
 
 
 @pytest.mark.parametrize(
