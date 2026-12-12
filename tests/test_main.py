@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 from shutil import copytree
+from textwrap import dedent
 from typing import TYPE_CHECKING
 
 import pytest
@@ -14,25 +15,33 @@ if TYPE_CHECKING:
     import pytest_mock
 
 
-@pytest.mark.parametrize("distribution", ["--sdist", "--wheel", "--editable"])
+@pytest.mark.parametrize("distribution", ["sdist", "wheel", "editable"])
 def test_cli_forwards_config_settings(tmp_path: Path, distribution: str) -> None:
     (tmp_path / "pyproject.toml").write_text(
-        '[build-system]\nrequires = []\nbuild-backend = "example_backend"\nbackend-path = ["."]\n', encoding="utf-8"
+        dedent("""
+            [build-system]
+            requires = []
+            build-backend = "example_backend"
+            backend-path = ["."]
+        """),
+        encoding="utf-8",
     )
     (tmp_path / "example_backend.py").write_text(
-        "import json\n"
-        "from pathlib import Path\n"
-        "def build_wheel(config_settings=None, wheel_directory=None, sdist_directory=None, metadata_directory=None):\n"
-        "    artifact = Path(wheel_directory or sdist_directory) / 'config.json'\n"
-        "    artifact.write_text(json.dumps(config_settings), encoding='utf-8')\n"
-        "    return artifact.name\n"
-        "build_sdist = build_editable = build_wheel\n",
+        dedent(f"""
+            import json
+            from pathlib import Path
+
+            def build_{distribution}(config_settings: dict[str, str | list[str]], **kwargs: str | None) -> str:
+                artifact = Path(kwargs.get("wheel_directory") or kwargs["sdist_directory"]) / "config.json"
+                artifact.write_text(json.dumps(config_settings), encoding="utf-8")
+                return artifact.name
+        """),
         encoding="utf-8",
     )
 
     pyproject_api.__main__.main([
         str(tmp_path),
-        distribution,
+        f"--{distribution}",
         "-C",
         "mode=first",
         "--config-setting=mode=second=value",
