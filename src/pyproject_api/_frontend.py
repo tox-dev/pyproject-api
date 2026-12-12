@@ -201,8 +201,7 @@ class Frontend(ABC):
         return self._optional_hooks
 
     def _send(self, cmd: str, **kwargs: Path | ConfigSettings) -> _SendResult:
-        with NamedTemporaryFile(prefix=f"pep517_{cmd}-") as result_file_marker:
-            result_file = Path(result_file_marker.name).with_suffix(".json")
+        with _response_file(cmd) as result_file:
             msg = json.dumps(
                 {
                     "cmd": cmd,
@@ -213,25 +212,20 @@ class Frontend(ABC):
             with self._send_msg(cmd, result_file, msg) as status:
                 while not status.done:  # pragma: no branch # the wait loop body depends on thread timing
                     sleep(0.001)  # wait a bit for things to happen
-            has_result = result_file.exists()
-            try:
-                # A communication failure can leave a partial response on disk.
-                out, err = status.out_err()
-                if has_result:
-                    with result_file.open("rt") as result_handler:
-                        result = json.load(result_handler)
-                else:
-                    result = {
-                        "code": 1,
-                        "exc_type": "RuntimeError",
-                        "exc_msg": f"Backend response file {result_file} is missing",
-                    }
-            finally:
-                if has_result:
-                    result_file.unlink()
-        if "return" in result:
-            return _SendResult(result["return"], out, err)
-        raise BackendFailed(result, out, err)
+            # A communication failure can leave a partial response on disk.
+            out, err = status.out_err()
+            if result_file.exists():
+                with result_file.open("rt") as result_handler:
+                    result = json.load(result_handler)
+            else:
+                result = {
+                    "code": 1,
+                    "exc_type": "RuntimeError",
+                    "exc_msg": f"Backend response file {result_file} is missing",
+                }
+            if "return" in result:
+                return _SendResult(result["return"], out, err)
+            raise BackendFailed(result, out, err)
 
     @abstractmethod
     @contextmanager
@@ -465,6 +459,23 @@ class Frontend(ABC):
     def _wheel_directory(self) -> Generator[Path, None, None]:  # ruff:ignore[no-self-use]  # shared with the build helpers that call it
         with TemporaryDirectory() as wheel_directory:
             yield Path(wheel_directory)
+
+
+@contextmanager
+def _response_file(cmd: str) -> Generator[Path, None, None]:
+    with NamedTemporaryFile(prefix=f"pep517_{cmd}-") as marker:
+        response = Path(marker.name).with_suffix(".json")
+        try:
+            yield response
+        except BaseException as exc:
+            # Keep the worker or backend failure even if a partial response is locked.
+            try:
+                if response.exists():
+                    response.unlink()
+            except OSError as cleanup_error:
+                exc.add_note(f"Could not remove {response}: {cleanup_error}")
+            raise
+        response.unlink()
 
 
 def _in_tree_path(folder: Path, entry: str) -> Path:
