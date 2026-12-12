@@ -2,8 +2,12 @@ from __future__ import annotations
 
 import sys
 import threading
+from itertools import repeat
+from pathlib import Path
 from subprocess import Popen  # ruff:ignore[suspicious-subprocess-import]  # inspect the spawned backend
+from tempfile import NamedTemporaryFile
 from textwrap import dedent
+from time import sleep
 from typing import TYPE_CHECKING, Final
 
 import pytest
@@ -11,8 +15,6 @@ import pytest
 from pyproject_api import SubprocessFrontend
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     import pytest_mock
 
     from pyproject_api import SdistResult
@@ -61,19 +63,25 @@ def test_interrupted_frontend_cleans_up_backend(
 
 
 def test_failed_communication_finishes_command(tmp_path: Path, mocker: pytest_mock.MockerFixture) -> None:
-    frontend = SubprocessFrontend(tmp_path, (), "sys", None, ())
-    mocker.patch.object(Popen, "communicate", autospec=True, side_effect=OSError("pipe read failed"))
+    process_constructor = mocker.spy(sys.modules[SubprocessFrontend.__module__], "Popen")
+    failure = OSError("pipe read failed")
+    mocker.patch.object(Popen, "communicate", autospec=True, side_effect=failure)
+    # Cap the number of polls so a regression fails instead of hanging the suite.
+    mocker.patch("pyproject_api._frontend.sleep", autospec=True, wraps=sleep, side_effect=repeat(mocker.DEFAULT, 5000))
+    with NamedTemporaryFile(dir=tmp_path) as marker:
+        mocker.patch("pyproject_api._frontend.NamedTemporaryFile", autospec=True, return_value=marker)
+        response = Path(marker.name).with_suffix(".json")
+        response.write_text("{", encoding="utf-8")
 
-    # Bound the wait here so a regression cannot leave the frontend polling forever.
-    with frontend._send_msg("_optional_hooks", tmp_path / "result.json", "{}") as status:  # ruff:ignore[private-member-access]  # bound the wait on the worker
-        status.join(timeout=10)
-        assert status.done
+        with pytest.raises(OSError, match="pipe read failed") as caught:
+            SubprocessFrontend(tmp_path, (), "sys", None, ()).send_cmd("_optional_hooks")
 
-    with pytest.raises(OSError, match="pipe read failed"):
-        status.out_err()
-    assert status.process.returncode is not None
-    assert status.process.stdout is not None
-    assert status.process.stdout.closed
+    assert caught.value is failure
+    assert not response.exists()
+    process: Final[Popen[str]] = process_constructor.spy_return
+    assert process.returncode is not None
+    assert process.stdout is not None
+    assert process.stdout.closed
 
 
 def test_backend_path_keeps_existing_pythonpath(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

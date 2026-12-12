@@ -213,19 +213,22 @@ class Frontend(ABC):
             with self._send_msg(cmd, result_file, msg) as status:
                 while not status.done:  # pragma: no branch # the wait loop body depends on thread timing
                     sleep(0.001)  # wait a bit for things to happen
-            if result_file.exists():
-                try:
+            has_result = result_file.exists()
+            try:
+                # A communication failure can leave a partial response on disk.
+                out, err = status.out_err()
+                if has_result:
                     with result_file.open("rt") as result_handler:
                         result = json.load(result_handler)
-                finally:
+                else:
+                    result = {
+                        "code": 1,
+                        "exc_type": "RuntimeError",
+                        "exc_msg": f"Backend response file {result_file} is missing",
+                    }
+            finally:
+                if has_result:
                     result_file.unlink()
-            else:
-                result = {
-                    "code": 1,
-                    "exc_type": "RuntimeError",
-                    "exc_msg": f"Backend response file {result_file} is missing",
-                }
-        out, err = status.out_err()
         if "return" in result:
             return _SendResult(result["return"], out, err)
         raise BackendFailed(result, out, err)
