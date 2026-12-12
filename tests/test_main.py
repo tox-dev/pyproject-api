@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from shutil import copytree
+from textwrap import dedent
 from typing import TYPE_CHECKING
 
 import pytest
@@ -11,6 +13,52 @@ from pyproject_api import EditableResult, SdistResult, WheelResult
 
 if TYPE_CHECKING:
     import pytest_mock
+
+
+@pytest.mark.parametrize("distribution", ["sdist", "wheel", "editable"])
+def test_cli_forwards_config_settings(tmp_path: Path, distribution: str) -> None:
+    (tmp_path / "pyproject.toml").write_text(
+        dedent("""
+            [build-system]
+            requires = []
+            build-backend = "example_backend"
+            backend-path = ["."]
+        """),
+        encoding="utf-8",
+    )
+    (tmp_path / "example_backend.py").write_text(
+        dedent(f"""
+            import json
+            from pathlib import Path
+
+            def build_{distribution}(config_settings: dict[str, str | list[str]], **kwargs: str | None) -> str:
+                artifact = Path(kwargs.get("wheel_directory") or kwargs["sdist_directory"]) / "config.json"
+                artifact.write_text(json.dumps(config_settings), encoding="utf-8")
+                return artifact.name
+        """),
+        encoding="utf-8",
+    )
+
+    pyproject_api.__main__.main([
+        str(tmp_path),
+        f"--{distribution}",
+        "-C",
+        "mode=first",
+        "--config-setting=mode=second=value",
+        "-Cmode=",
+        "-Cformat=example",
+    ])
+    settings = json.loads((tmp_path / "dist" / "config.json").read_text(encoding="utf-8"))
+    assert settings == {"mode": ["first", "second=value", ""], "format": "example"}
+
+
+@pytest.mark.parametrize("setting", ["missing-value", "=missing-key"])
+def test_cli_rejects_invalid_config_settings(setting: str, capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit) as exc_info:
+        pyproject_api.__main__.main(["-C", setting])
+
+    assert exc_info.value.code == 2
+    assert "expected a config setting in the form KEY=VALUE" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize(
@@ -99,5 +147,5 @@ def test_parse_args(
         assert banner in captured.out
         assert out in captured.out
         assert err in captured.err
-        getattr(frontend, hook).assert_called_once_with(outdir)
+        getattr(frontend, hook).assert_called_once_with(outdir, config_settings=None)
     assert {hook for hook in banners if getattr(frontend, hook).called} == set(hooks)

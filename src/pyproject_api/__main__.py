@@ -64,36 +64,73 @@ def main_parser() -> argparse.ArgumentParser:  # simplint: ignore[unexported-pub
         type=pathlib.Path,
         help=f"output directory (defaults to {{srcdir}}{os.sep}dist)",
     )
+    parser.add_argument(
+        "-C",
+        "--config-setting",
+        action="append",
+        type=_parse_config_setting,
+        default=[],
+        metavar="KEY=VALUE",
+        help="pass a setting to the backend (repeat for multiple values)",
+    )
     return parser
 
 
+def _parse_config_setting(setting: str) -> tuple[str, str]:
+    key, separator, value = setting.partition("=")
+    if not separator or not key:
+        msg = "expected a config setting in the form KEY=VALUE"
+        raise argparse.ArgumentTypeError(msg)
+    return key, value
+
+
 def main(argv: list[str]) -> None:  # simplint: ignore[unexported-public-name]  # CLI entry point is not library API
-    args = main_parser().parse_args(argv)
+    class Options(argparse.Namespace):
+        srcdir: pathlib.Path
+        outdir: pathlib.Path | None
+        distributions: list[str]
+        config_setting: list[tuple[str, str]]
+
+    args = main_parser().parse_args(argv, namespace=Options())
 
     outdir = (args.outdir or args.srcdir / "dist").absolute()
     # we intentionally do not build editable distributions by default
     distributions = args.distributions or ["sdist", "wheel"]
+
+    settings = _config_settings(args.config_setting)
 
     frontend = SubprocessFrontend(*SubprocessFrontend.create_args_from_folder(args.srcdir)[:-1])
     res: SdistResult | WheelResult | EditableResult
 
     if "sdist" in distributions:
         print("Building sdist...")  # ruff:ignore[print]  # CLI output for the user
-        res = frontend.build_sdist(outdir)
+        res = frontend.build_sdist(outdir, config_settings=settings)
         print(res.out)  # ruff:ignore[print]  # CLI output for the user
         print(res.err, file=sys.stderr)  # ruff:ignore[print]  # CLI output for the user
 
     if "wheel" in distributions:
         print("Building wheel...")  # ruff:ignore[print]  # CLI output for the user
-        res = frontend.build_wheel(outdir)
+        res = frontend.build_wheel(outdir, config_settings=settings)
         print(res.out)  # ruff:ignore[print]  # CLI output for the user
         print(res.err, file=sys.stderr)  # ruff:ignore[print]  # CLI output for the user
 
     if "editable" in distributions:
         print("Building editable wheel...")  # ruff:ignore[print]  # CLI output for the user
-        res = frontend.build_editable(outdir)
+        res = frontend.build_editable(outdir, config_settings=settings)
         print(res.out)  # ruff:ignore[print]  # CLI output for the user
         print(res.err, file=sys.stderr)  # ruff:ignore[print]  # CLI output for the user
+
+
+def _config_settings(pairs: list[tuple[str, str]]) -> dict[str, str | list[str]] | None:
+    settings: dict[str, str | list[str]] = {}
+    for key, value in pairs:
+        if (previous := settings.get(key)) is None:
+            settings[key] = value
+        elif isinstance(previous, str):
+            settings[key] = [previous, value]
+        else:
+            previous.append(value)
+    return settings or None
 
 
 if __name__ == "__main__":
