@@ -60,6 +60,22 @@ def test_interrupted_frontend_cleans_up_backend(
         process.wait(timeout=10)
 
 
+def test_failed_communication_finishes_command(tmp_path: Path, mocker: pytest_mock.MockerFixture) -> None:
+    frontend = SubprocessFrontend(tmp_path, (), "sys", None, ())
+    mocker.patch.object(Popen, "communicate", autospec=True, side_effect=OSError("pipe read failed"))
+
+    # Bound the wait here so a regression cannot leave the frontend polling forever.
+    with frontend._send_msg("_optional_hooks", tmp_path / "result.json", "{}") as status:  # ruff:ignore[private-member-access]  # bound the wait on the worker
+        status.join(timeout=10)
+        assert status.done
+
+    with pytest.raises(OSError, match="pipe read failed"):
+        status.out_err()
+    assert status.process.returncode is not None
+    assert status.process.stdout is not None
+    assert status.process.stdout.closed
+
+
 def test_backend_path_keeps_existing_pythonpath(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     deps: Final[Path] = tmp_path / "deps"
     deps.mkdir()
