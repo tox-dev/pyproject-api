@@ -461,23 +461,6 @@ class Frontend(ABC):
             yield Path(wheel_directory)
 
 
-@contextmanager
-def _response_file(cmd: str) -> Generator[Path, None, None]:
-    with NamedTemporaryFile(prefix=f"pep517_{cmd}-") as marker:
-        response = Path(marker.name).with_suffix(".json")
-        try:
-            yield response
-        except BaseException as exc:
-            # Keep the worker or backend failure even if a partial response is locked.
-            try:
-                if response.exists():
-                    response.unlink()
-            except OSError as cleanup_error:
-                exc.add_note(f"Could not remove {response}: {cleanup_error}")
-            raise
-        response.unlink()
-
-
 def _in_tree_path(folder: Path, entry: str) -> Path:
     path = folder / entry
     # Python 3.15 on Windows resolves a path containing NUL instead of raising
@@ -510,6 +493,23 @@ class RequiresBuildSdistResult(NamedTuple):
     requires: tuple[Requirement, ...]
     out: str
     err: str
+
+
+@contextmanager
+def _response_file(cmd: str) -> Generator[Path, None, None]:
+    with NamedTemporaryFile(prefix=f"pep517_{cmd}-") as marker:
+        response = Path(marker.name).with_suffix(".json")
+        try:
+            yield response
+        except BaseException as exc:
+            # Keep the worker or backend failure even if a partial response is locked.
+            try:
+                if response.exists():
+                    response.unlink()
+            except OSError as cleanup_error:
+                exc.add_note(f"Could not remove {response}: {cleanup_error}")
+            raise
+        response.unlink()
 
 
 class _SendResult(NamedTuple):
