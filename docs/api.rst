@@ -73,3 +73,6 @@ Wheel
 Fresh subprocess frontend
 -------------------------
 .. autoclass:: SubprocessFrontend
+
+If communication with the backend fails, :class:`SubprocessFrontend` closes the pipes, waits for the child process to
+exit and raises the original exception. A failure reported by the backend still raises :class:`BackendFailed`.
