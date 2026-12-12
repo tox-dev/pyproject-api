@@ -10,3 +10,16 @@
    api
    contributing
    changelog
+
+Debug a build with backend settings
+-----------------------------------
+
+Install the project's build dependencies first. To pass settings to the build backend, use ``-C KEY=VALUE`` or
+``--config-setting KEY=VALUE``. The backend decides which settings it accepts.
+
+.. code-block:: console
+
+   $ python -m pyproject_api --wheel -C mode=debug -C flag=first -C flag=second
+
+The backend receives ``{"mode": "debug", "flag": ["first", "second"]}`` in ``config_settings``. Repeated values keep
+their order. The same settings apply to every distribution you select.
