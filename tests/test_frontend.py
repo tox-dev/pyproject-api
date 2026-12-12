@@ -415,6 +415,35 @@ def test_create_args_from_folder_rejects_bad_build_system_type(tmp_path: Path, t
 
 
 @pytest.mark.parametrize(
+    "backend",
+    [
+        pytest.param("", id="empty"),
+        pytest.param(":build", id="missing-module"),
+        pytest.param("example::extra", id="empty-object"),
+        pytest.param("example:build:extra", id="second-object"),
+    ],
+)
+def test_create_args_from_folder_rejects_invalid_backend_reference(tmp_path: Path, backend: str) -> None:
+    (tmp_path / "pyproject.toml").write_text(f'[build-system]\nbuild-backend = "{backend}"')
+    message = f"build-system.build-backend must use the module or module:object form, got {backend!r}"
+    with pytest.raises(ValueError, match=rf"^{re.escape(message)}$"):
+        SubprocessFrontend.create_args_from_folder(tmp_path)
+
+
+@pytest.mark.parametrize(
+    ("backend", "expected"),
+    [
+        pytest.param("example", None, id="module"),
+        pytest.param("example:", "", id="empty-object"),
+        pytest.param("example:build::", "build", id="trailing-colons"),
+    ],
+)
+def test_create_args_from_folder_backend_object(tmp_path: Path, backend: str, expected: str | None) -> None:
+    (tmp_path / "pyproject.toml").write_text(f'[build-system]\nbuild-backend = "{backend}"')
+    assert SubprocessFrontend.create_args_from_folder(tmp_path)[2:4] == ("example", expected)
+
+
+@pytest.mark.parametrize(
     "backend_obj",
     [
         pytest.param("backend", id="attribute"),
