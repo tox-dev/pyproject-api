@@ -45,6 +45,16 @@ def test_missing_backend(local_builder: Callable[[str], Path]) -> None:
     assert "ModuleNotFoundError: No module named " in exc.err
 
 
+@pytest.mark.parametrize("backend", ["", ":build", "example::extra", "example:build:extra"])
+def test_create_args_from_folder_rejects_invalid_backend_reference(tmp_path: Path, backend: str) -> None:
+    (tmp_path / "pyproject.toml").write_text(
+        f'[build-system]\nrequires = []\nbuild-backend = "{backend}"\n', encoding="utf-8"
+    )
+
+    with pytest.raises(ValueError, match=r"build-system\.build-backend.*module"):
+        SubprocessFrontend.create_args_from_folder(tmp_path)
+
+
 def test_relative_project_folder(local_builder: Callable[[str], Path], monkeypatch: pytest.MonkeyPatch) -> None:
     root = local_builder("""
         def get_requires_for_build_wheel(config_settings=None):

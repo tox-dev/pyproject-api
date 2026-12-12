@@ -129,7 +129,7 @@ class Frontend(ABC):
 
         :param folder: the python project folder
         :returns: the frontend creation args
-        :raises ValueError: if ``build-system`` is not a table, one of its keys has a type PEP-518 rules out, or a
+        :raises ValueError: if ``build-system`` is not a table, one of its keys has an invalid value, or a
             ``backend-path`` entry does not resolve inside the project (PEP-517 in-tree backends)
 
         E.g., to create a frontend from a python project folder:
@@ -165,14 +165,16 @@ class Frontend(ABC):
             backend_paths = ()
             requires = cls.LEGACY_REQUIRES
             build_backend = cls.LEGACY_BUILD_BACKEND
-        paths = build_backend.split(":")
-        backend_module: str = paths[0]
-        backend_obj: str | None = paths[1] if len(paths) > 1 else None
+        # Historical configurations may include trailing colons.
+        backend_module, _, backend_obj = build_backend.rstrip(":").partition(":")
+        if not backend_module or ":" in backend_obj:
+            msg = f"build-system.build-backend must use the module or module:object form, got {build_backend!r}"
+            raise ValueError(msg)
         return (  # simplint: ignore[long-tuple-return]  # preserve plain tuple API
             folder,
             backend_paths,
             backend_module,
-            backend_obj,
+            backend_obj or None,
             requires,
             True,
         )
