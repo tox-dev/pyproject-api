@@ -5,6 +5,36 @@ Release History
 
 .. towncrier release notes start
 
+.. _release-1-14-0:
+
+v1.14.0 (2026-12-12)
+--------------------
+
+.. _release-1-14-0-added:
+
+Added
+^^^^^
+
+- Pass backend configuration through the CLI with repeatable ``-C KEY=VALUE`` or ``--config-setting KEY=VALUE`` options
+  (:pr:`393`) by :user:`abhi06032005` and :user:`gaborbernat`.
+
+.. _release-1-14-0-changes:
+
+Changes
+^^^^^^^
+
+- ``create_args_from_folder`` now raises ``ValueError`` if ``build-backend`` omits the module or includes text after a
+  second colon, as in ``example:build:extra``. Trailing colons remain valid (:pr:`394`) by :user:`abhi06032005` and
+  :user:`gaborbernat`.
+
+.. _release-1-14-0-fixed:
+
+Fixed
+^^^^^
+
+- ``SubprocessFrontend`` now raises the original exception if communication with the build backend fails. Previously,
+  the caller could wait forever (:pr:`392`) by :user:`githubber-me` and :user:`gaborbernat`.
+
 .. _release-1-13-0:
 
 v1.13.0 (2026-12-09)
