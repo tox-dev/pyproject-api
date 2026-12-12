@@ -2,17 +2,19 @@ from __future__ import annotations
 
 import sys
 import threading
+from itertools import repeat
+from pathlib import Path
 from subprocess import Popen  # ruff:ignore[suspicious-subprocess-import]  # inspect the spawned backend
+from tempfile import NamedTemporaryFile
 from textwrap import dedent
+from time import sleep
 from typing import TYPE_CHECKING, Final
 
 import pytest
 
-from pyproject_api import SubprocessFrontend
+from pyproject_api import BackendFailed, SubprocessFrontend
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     import pytest_mock
 
     from pyproject_api import SdistResult
@@ -58,6 +60,58 @@ def test_interrupted_frontend_cleans_up_backend(
         # A failed cleanup test must not leave a live child process.
         process.kill()
         process.wait(timeout=10)
+
+
+def test_failed_communication_finishes_command(tmp_path: Path, mocker: pytest_mock.MockerFixture) -> None:
+    response, _ = _failed_communication(tmp_path, mocker)
+    assert not response.exists()
+
+
+def _failed_communication(tmp_path: Path, mocker: pytest_mock.MockerFixture) -> tuple[Path, OSError]:
+    process_constructor = mocker.spy(sys.modules[SubprocessFrontend.__module__], "Popen")
+    failure = OSError("pipe read failed")
+    mocker.patch.object(Popen, "communicate", autospec=True, side_effect=failure)
+    # Cap the number of polls so a regression fails instead of hanging the suite.
+    mocker.patch("pyproject_api._frontend.sleep", autospec=True, wraps=sleep, side_effect=repeat(mocker.DEFAULT, 5000))
+    with NamedTemporaryFile(dir=tmp_path) as marker:
+        mocker.patch("pyproject_api._frontend.NamedTemporaryFile", autospec=True, return_value=marker)
+        response = Path(marker.name).with_suffix(".json")
+        response.write_text("{", encoding="utf-8")
+
+        with pytest.raises(OSError, match="pipe read failed") as caught:
+            SubprocessFrontend(tmp_path, (), "sys", None, ()).send_cmd("_optional_hooks")
+
+    assert caught.value is failure
+    process: Final[Popen[str]] = process_constructor.spy_return
+    assert process.returncode is not None
+    for pipe in (process.stdin, process.stdout, process.stderr):
+        assert pipe is not None
+        assert pipe.closed
+    return response, failure
+
+
+def test_locked_response_preserves_pipe_failure(tmp_path: Path, mocker: pytest_mock.MockerFixture) -> None:
+    mocker.patch.object(Path, "unlink", autospec=True, side_effect=PermissionError("file locked"))
+    response, failure = _failed_communication(tmp_path, mocker)
+    assert response.read_text(encoding="utf-8") == "{"
+    assert failure.__notes__ == [f"Could not remove {response}: file locked"]
+
+
+def test_locked_response_preserves_backend_failure(tmp_path: Path, mocker: pytest_mock.MockerFixture) -> None:
+    with NamedTemporaryFile(dir=tmp_path) as marker:
+        mocker.patch("pyproject_api._frontend.NamedTemporaryFile", autospec=True, return_value=marker)
+        response = Path(marker.name).with_suffix(".json")
+        response.write_text('{"code": 1, "exc_type": "ValueError", "exc_msg": "bad input"}', encoding="utf-8")
+        mocker.patch.object(Popen, "communicate", autospec=True, return_value=("build log", "diagnostic"))
+        mocker.patch.object(Path, "unlink", autospec=True, side_effect=PermissionError("file locked"))
+
+        with pytest.raises(BackendFailed) as caught:
+            SubprocessFrontend(tmp_path, (), "sys", None, ()).send_cmd("_optional_hooks")
+
+    failure = caught.value
+    assert (failure.code, failure.exc_type, failure.exc_msg) == (1, "ValueError", "bad input")
+    assert (failure.out, failure.err) == ("build log", "diagnostic")
+    assert failure.__notes__ == [f"Could not remove {response}: file locked"]
 
 
 def test_backend_path_keeps_existing_pythonpath(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

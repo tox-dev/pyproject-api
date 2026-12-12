@@ -1,14 +1,15 @@
 from __future__ import annotations
 
-__lazy_modules__ = ["json", "subprocess"]
+__lazy_modules__ = ["concurrent.futures", "json", "subprocess"]
 
 import json
 import os
 import sys
+from concurrent.futures import Future
 from contextlib import contextmanager
 from subprocess import PIPE, Popen  # ruff:ignore[suspicious-subprocess-import]  # the backend is spawned with a fixed argv, no shell
 from threading import Thread
-from typing import TYPE_CHECKING, Any, Final, cast
+from typing import TYPE_CHECKING, Any, Final
 
 from ._frontend import CmdStatus, Frontend
 
@@ -51,7 +52,7 @@ class SubprocessFrontend(Frontend):
         env = os.environ.copy()
         # PYTHONPATH would split a backend path at its own path-list separator, so the backend script reads a JSON list
         env["_PYPROJECT_API_BACKEND_PATH"] = json.dumps([str(i) for i in self._backend_paths])
-        process = Popen(  # ruff:ignore[subprocess-without-shell-equals-true]  # fixed argv, no shell
+        with Popen(  # ruff:ignore[subprocess-without-shell-equals-true]  # fixed argv, no shell
             args=[self.executable, *self.backend_args],
             stdout=PIPE,
             stderr=PIPE,
@@ -60,13 +61,13 @@ class SubprocessFrontend(Frontend):
             errors="backslashreplace",
             cwd=self._root,
             env=env,
-        )
-        status: Final[SubprocessCmdStatus] = SubprocessCmdStatus(process, f"{os.linesep}{msg}{os.linesep}")
-        try:
-            yield status
-        finally:
-            process.kill()
-            status.join()
+        ) as process:
+            status: Final[SubprocessCmdStatus] = SubprocessCmdStatus(process, f"{os.linesep}{msg}{os.linesep}")
+            try:
+                yield status
+            finally:
+                process.kill()
+                status.join()
 
     def send_cmd(
         self,
@@ -88,21 +89,24 @@ class SubprocessCmdStatus(CmdStatus, Thread):  # simplint: ignore[unexported-pub
         super().__init__()
         self.process = process
         self._msg = msg
-        self._out_err: tuple[str, str] | None = None
+        self._out_err: Future[tuple[str, str]] = Future()
         self.start()
 
     @property
     def done(self) -> bool:
-        # communicate() sets returncode before run() stores what it returned, so a caller polling the process can
-        # reach out_err() while it still holds None. Free-threaded builds land in that window; report the command
-        # finished only once its output is actually there.
-        return self._out_err is not None
+        # A return code can be available before communicate() has collected the output.
+        return self._out_err.done()
 
     def run(self) -> None:
-        self._out_err = self.process.communicate(input=self._msg)
+        try:
+            output = self.process.communicate(input=self._msg)
+        except BaseException as exc:  # ruff:ignore[blind-except]  # forward worker failures to the waiting frontend
+            self._out_err.set_exception(exc)
+        else:
+            self._out_err.set_result(output)
 
     def out_err(self) -> tuple[str, str]:
-        return cast("tuple[str, str]", self._out_err)
+        return self._out_err.result()
 
 
 __all__ = [
