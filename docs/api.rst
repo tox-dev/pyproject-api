@@ -76,3 +76,12 @@ Fresh subprocess frontend
 
 If communication with the backend fails, :class:`SubprocessFrontend` closes the pipes, waits for the child process to
 exit and raises the original exception. A failure reported by the backend still raises :class:`BackendFailed`.
+
+For an in-tree backend, :class:`SubprocessFrontend` puts the directories in ``build-system.backend-path`` at the front
+of the backend's ``sys.path``, in the order listed. The caller's ``PYTHONPATH`` stays unchanged.
+
+For example, with ``backend-path = ["_build"]``, the backend can import ``_build/helper.py`` as ``helper`` even if
+``PYTHONPATH`` contains another ``helper.py``. A new Python interpreter that the backend starts inherits ``PYTHONPATH``
+by default, but it does not inherit the backend's changes to ``sys.path``. To use the backend's helper there,
+call ``sys.path.insert(0, build_dir)`` in the child before importing ``helper``, where ``build_dir`` is the absolute path
+to ``_build``.
