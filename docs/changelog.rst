@@ -5,6 +5,19 @@ Release History
 
 .. towncrier release notes start
 
+.. _release-1-14-1:
+
+v1.14.1 (2026-12-15)
+--------------------
+
+.. _release-1-14-1-packaging:
+
+Packaging
+^^^^^^^^^
+
+- Distribution packagers can set ``PYTHON_SBOM_DISABLE=1`` to build wheels without installing ``python-sbom``
+  (:pr:`397`) by :user:`gaborbernat`.
+
 .. _release-1-14-0:
 
 v1.14.0 (2026-12-12)
