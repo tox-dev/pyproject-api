@@ -445,14 +445,16 @@ class Frontend(ABC):
             extract_to = str(metadata_directory)
             basename = None
             with ZipFile(str(wheel), "r") as zip_file:
-                for name in zip_file.namelist():  # pragma: no branch # the loop always finishes the archive
-                    root = Path(name).parts[0]
+                for member in zip_file.infolist():
+                    if ".dist-info" not in member.filename:
+                        continue
+                    root = Path(member.filename).parts[0]
                     if not root.endswith(".dist-info"):
                         continue
                     if basename is None:
                         ensure_empty_dir(metadata_directory / root)
                     basename = root
-                    zip_file.extract(name, extract_to)
+                    zip_file.extract(member, extract_to)
         if basename is None:  # pragma: no branch # the missing-dist-info arm is covered by a separate test
             msg = f"no .dist-info found inside generated wheel {wheel}"
             raise RuntimeError(msg)
