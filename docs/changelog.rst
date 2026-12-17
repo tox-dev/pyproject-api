@@ -5,6 +5,19 @@ Release History
 
 .. towncrier release notes start
 
+.. _release-1-14-2:
+
+v1.14.2 (2026-12-17)
+--------------------
+
+.. _release-1-14-2-performance:
+
+Performance
+^^^^^^^^^^^
+
+- Speed up ``metadata_from_built`` on large wheels by skipping path parsing for names that lack ``.dist-info``
+  (:pr:`400`) by :user:`Chorispora` and :user:`gaborbernat`.
+
 .. _release-1-14-1:
 
 v1.14.1 (2026-12-15)
