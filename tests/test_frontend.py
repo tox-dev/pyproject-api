@@ -746,14 +746,17 @@ def test_metadata_from_built_only_extracts_top_level_metadata(local_builder: Cal
                 archive.writestr("demo.dist-info.backup/METADATA", "backup")
             return wheel.name
         """)
-    frontend = SubprocessFrontend(*SubprocessFrontend.create_args_from_folder(root)[:-1])
     output = root / "metadata"
 
-    metadata, _, _ = frontend.metadata_from_built(output, "wheel")
+    metadata, _, _ = SubprocessFrontend(*SubprocessFrontend.create_args_from_folder(root)[:-1]).metadata_from_built(
+        output, "wheel"
+    )
 
-    assert list(output.iterdir()) == [metadata]
-    assert (metadata / "METADATA").read_text() == "demo"
-    assert (metadata / "licenses" / "LICENSE").read_text() == "license"
+    assert metadata == output / "demo-1.dist-info"
+    assert {path.relative_to(output): path.read_text() for path in output.rglob("*") if path.is_file()} == {
+        Path("demo-1.dist-info/METADATA"): "demo",
+        Path("demo-1.dist-info/licenses/LICENSE"): "license",
+    }
 
 
 def test_bad_wheel_metadata_from_built_wheel(local_builder: Callable[[str], Path]) -> None:

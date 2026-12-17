@@ -445,7 +445,7 @@ class Frontend(ABC):
             extract_to = str(metadata_directory)
             basename = None
             with ZipFile(str(wheel), "r") as zip_file:
-                for member in zip_file.infolist():  # pragma: no branch # the loop always finishes the archive
+                for member in zip_file.infolist():
                     if ".dist-info" not in member.filename:
                         continue
                     root = Path(member.filename).parts[0]
