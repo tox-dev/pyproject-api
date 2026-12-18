@@ -218,8 +218,7 @@ class Frontend(ABC):
             # A communication failure can leave a partial response on disk.
             out, err = status.out_err()
             if result_file.exists():
-                with result_file.open("rt") as result_handler:
-                    result = json.load(result_handler)
+                result = _load_response(result_file)
             else:
                 result = {
                     "code": 1,
@@ -513,6 +512,27 @@ def _response_file(cmd: str) -> Generator[Path, None, None]:
                 exc.add_note(f"Could not remove {response}: {cleanup_error}")
             raise
         response.unlink()
+
+
+def _load_response(result_file: Path) -> dict[str, JsonValue]:
+    try:
+        with result_file.open("rt", encoding="utf-8") as result_handler:
+            loaded: JsonValue = json.load(result_handler)
+    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+        return {
+            "code": 1,
+            "exc_type": "RuntimeError",
+            "exc_msg": f"Backend response file {result_file} is invalid: {exc}",
+        }
+    if not isinstance(loaded, dict):
+        return {
+            "code": 1,
+            "exc_type": "RuntimeError",
+            "exc_msg": (
+                f"Backend response file {result_file} is invalid: expected a JSON object, got {type(loaded).__name__}"
+            ),
+        }
+    return loaded
 
 
 class _SendResult(NamedTuple):

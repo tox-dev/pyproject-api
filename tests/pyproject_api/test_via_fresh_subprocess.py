@@ -114,6 +114,40 @@ def test_locked_response_preserves_backend_failure(tmp_path: Path, mocker: pytes
     assert failure.__notes__ == [f"Could not remove {response}: file locked"]
 
 
+@pytest.mark.parametrize(
+    ("raw_bytes", "expected_fragment"),
+    [
+        pytest.param(b"", "is invalid:", id="empty"),
+        pytest.param(b'{"return": ', "is invalid:", id="truncated"),
+        pytest.param(b"\xff\xfe", "is invalid:", id="undecodable"),
+        pytest.param(b"null", "expected a JSON object, got NoneType", id="null"),
+        pytest.param(b'["return"]', "expected a JSON object, got list", id="list"),
+        pytest.param(b'"return"', "expected a JSON object, got str", id="str"),
+    ],
+)
+def test_invalid_response_file_raises_backend_failed(
+    raw_bytes: bytes,
+    expected_fragment: str,
+    tmp_path: Path,
+    mocker: pytest_mock.MockerFixture,
+) -> None:
+    with NamedTemporaryFile(dir=tmp_path) as marker:
+        mocker.patch("pyproject_api._frontend.NamedTemporaryFile", autospec=True, return_value=marker)
+        response = Path(marker.name).with_suffix(".json")
+        response.write_bytes(raw_bytes)
+        mocker.patch.object(Popen, "communicate", autospec=True, return_value=("build stdout", "backend stderr"))
+
+        with pytest.raises(BackendFailed) as caught:
+            SubprocessFrontend(tmp_path, (), "sys", None, ()).send_cmd("_optional_hooks")
+
+    failure = caught.value
+    assert (failure.code, failure.exc_type) == (1, "RuntimeError")
+    assert expected_fragment in failure.exc_msg
+    assert str(response) in failure.exc_msg
+    assert (failure.out, failure.err) == ("build stdout", "backend stderr")
+    assert not response.exists()
+
+
 def test_backend_path_keeps_existing_pythonpath(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     deps: Final[Path] = tmp_path / "deps"
     deps.mkdir()
