@@ -421,6 +421,12 @@ def test_create_args_from_folder_rejects_bad_build_system_type(tmp_path: Path, t
         pytest.param(":build", id="missing-module"),
         pytest.param("example::extra", id="empty-object"),
         pytest.param("example:build:extra", id="second-object"),
+        pytest.param(".example", id="leading-dot-module"),
+        pytest.param("example.", id="trailing-dot-module"),
+        pytest.param("example..backend", id="empty-module-segment"),
+        pytest.param("example:.backend", id="leading-dot-object"),
+        pytest.param("example:backend.", id="trailing-dot-object"),
+        pytest.param("example:backend..nested", id="empty-object-segment"),
     ],
 )
 def test_create_args_from_folder_rejects_invalid_backend_reference(tmp_path: Path, backend: str) -> None:

@@ -168,7 +168,7 @@ class Frontend(ABC):
         backend_module, separator, backend_obj = build_backend.partition(":")
         # Older projects can have trailing colons after the backend object.
         backend_obj = backend_obj.rstrip(":")
-        if not backend_module or ":" in backend_obj:
+        if "" in backend_module.split(".") or ":" in backend_obj or (backend_obj and "" in backend_obj.split(".")):
             msg = f"build-system.build-backend must use the module or module:object form, got {build_backend!r}"
             raise ValueError(msg)
         return (  # simplint: ignore[long-tuple-return]  # preserve plain tuple API
