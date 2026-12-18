@@ -27,6 +27,7 @@ from ._util import ensure_empty_dir
 
 if TYPE_CHECKING:
     from collections.abc import Generator, Iterator
+    from zipfile import ZipInfo
 
 
 _HERE: Final[Path] = Path(__file__).parent
@@ -442,9 +443,9 @@ class Frontend(ABC):
                 msg = f"missing wheel file return by backed {wheel!r}"
                 raise RuntimeError(msg)
             out, err = result.out, result.err
-            extract_to = str(metadata_directory)
             basename = None
             cleared: set[str] = set()
+            members: list[ZipInfo] = []
             with ZipFile(str(wheel), "r") as zip_file:
                 for member in zip_file.infolist():
                     if ".dist-info" not in member.filename:
@@ -456,7 +457,9 @@ class Frontend(ABC):
                         ensure_empty_dir(metadata_directory / root)
                         cleared.add(root)
                     basename = root
-                    zip_file.extract(member, extract_to)
+                    members.append(member)
+                # Different spellings can share a directory on case-insensitive filesystems.
+                zip_file.extractall(metadata_directory, members)
         if basename is None:  # pragma: no branch # the missing-dist-info arm is covered by a separate test
             msg = f"no .dist-info found inside generated wheel {wheel}"
             raise RuntimeError(msg)

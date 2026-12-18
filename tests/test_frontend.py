@@ -769,6 +769,7 @@ def test_metadata_from_built_clears_every_dist_info(local_builder: Callable[[str
             with ZipFile(wheel, "w") as archive:
                 archive.writestr("demo-1.dist-info/METADATA", "demo")
                 archive.writestr("other-2.dist-info/METADATA", "other")
+                archive.writestr("Demo-1.dist-info/RECORD", "record")
                 archive.writestr("demo-1.dist-info/WHEEL", "wheel")
             return wheel.name
         """)
@@ -783,11 +784,11 @@ def test_metadata_from_built_clears_every_dist_info(local_builder: Callable[[str
     )
 
     assert metadata == output / "demo-1.dist-info"
-    assert {path.relative_to(output): path.read_text() for path in output.rglob("*") if path.is_file()} == {
-        Path("demo-1.dist-info/METADATA"): "demo",
-        Path("demo-1.dist-info/WHEEL"): "wheel",
-        Path("other-2.dist-info/METADATA"): "other",
-    }
+    assert not list(output.rglob("STALE"))
+    assert (metadata / "METADATA").read_text() == "demo"
+    assert (metadata / "WHEEL").read_text() == "wheel"
+    assert (output / "Demo-1.dist-info/RECORD").read_text() == "record"
+    assert (output / "other-2.dist-info/METADATA").read_text() == "other"
 
 
 def test_bad_wheel_metadata_from_built_wheel(local_builder: Callable[[str], Path]) -> None:
