@@ -505,8 +505,11 @@ def test_bad_return_type_get_requires_for_build(of_type: str, local_builder: Cal
 )
 def test_invalid_requirement_get_requires_for_build(of_type: str, local_builder: Callable[[str], Path]) -> None:
     tmp_path = local_builder(f"""
+        import sys
+
         def get_requires_for_build_{of_type}(config_settings=None):
             print("hook stdout")
+            print("hook stderr", file=sys.stderr)
             return ["wheel", "not a requirement!!"]
         """)
     frontend = SubprocessFrontend(*SubprocessFrontend.create_args_from_folder(tmp_path)[:-1])
@@ -518,6 +521,7 @@ def test_invalid_requirement_get_requires_for_build(of_type: str, local_builder:
     msg = f"'get_requires_for_build_{of_type}' on 'build_tester' returned invalid requirement 'not a requirement!!'"
     assert (exc.exc_msg, exc.exc_type) == (msg, "ValueError")
     assert "hook stdout" in exc.out
+    assert "hook stderr" in exc.err
 
 
 def test_bad_return_type_build_sdist(local_builder: Callable[[str], Path]) -> None:

@@ -186,6 +186,7 @@ class Frontend(ABC):
 
         :param config_settings: run arguments
         :returns: outcome
+        :raises BackendFailed: if the backend fails or returns invalid requirements
         """
         if self.optional_hooks["get_requires_for_build_sdist"]:
             result, out, err = self._send(cmd="get_requires_for_build_sdist", config_settings=config_settings)
@@ -239,7 +240,7 @@ class Frontend(ABC):
         if not isinstance(result, list) or not all(isinstance(i, str) for i in result):
             self._unexpected_response(cmd, result, "list of string", out, err)
         requires: list[Requirement] = []
-        for entry in cast("list[str]", result):
+        for entry in result:
             try:
                 requires.append(Requirement(entry))
             except InvalidRequirement as exc:
@@ -269,6 +270,7 @@ class Frontend(ABC):
 
         :param config_settings: run arguments
         :returns: outcome
+        :raises BackendFailed: if the backend fails or returns invalid requirements
         """
         if self.optional_hooks["get_requires_for_build_wheel"]:
             result, out, err = self._send(cmd="get_requires_for_build_wheel", config_settings=config_settings)
@@ -287,6 +289,7 @@ class Frontend(ABC):
 
         :param config_settings: run arguments
         :returns: outcome
+        :raises BackendFailed: if the backend fails or returns invalid requirements
         """
         if self.optional_hooks["get_requires_for_build_editable"]:
             result, out, err = self._send(cmd="get_requires_for_build_editable", config_settings=config_settings)
