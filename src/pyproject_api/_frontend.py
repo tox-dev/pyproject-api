@@ -21,12 +21,13 @@ from time import sleep
 from typing import TYPE_CHECKING, Any, Final, Literal, NamedTuple, NoReturn, TypeAlias, TypedDict, cast
 from zipfile import ZipFile
 
-from packaging.requirements import Requirement
+from packaging.requirements import InvalidRequirement, Requirement
 
 from ._util import ensure_empty_dir
 
 if TYPE_CHECKING:
     from collections.abc import Generator, Iterator
+    from zipfile import ZipInfo
 
 
 _HERE: Final[Path] = Path(__file__).parent
@@ -168,7 +169,7 @@ class Frontend(ABC):
         backend_module, separator, backend_obj = build_backend.partition(":")
         # Older projects can have trailing colons after the backend object.
         backend_obj = backend_obj.rstrip(":")
-        if not backend_module or ":" in backend_obj:
+        if "" in backend_module.split(".") or ":" in backend_obj or (backend_obj and "" in backend_obj.split(".")):
             msg = f"build-system.build-backend must use the module or module:object form, got {build_backend!r}"
             raise ValueError(msg)
         return (  # simplint: ignore[long-tuple-return]  # preserve plain tuple API
@@ -186,14 +187,15 @@ class Frontend(ABC):
 
         :param config_settings: run arguments
         :returns: outcome
+        :raises BackendFailed: if the backend fails or returns invalid requirements
         """
         if self.optional_hooks["get_requires_for_build_sdist"]:
             result, out, err = self._send(cmd="get_requires_for_build_sdist", config_settings=config_settings)
         else:
             result, out, err = [], "", ""
-        if not isinstance(result, list) or not all(isinstance(i, str) for i in result):
-            self._unexpected_response("get_requires_for_build_sdist", result, "list of string", out, err)
-        return RequiresBuildSdistResult(tuple(Requirement(r) for r in cast("list[str]", result)), out, err)
+        return RequiresBuildSdistResult(
+            self._parse_requires("get_requires_for_build_sdist", result, out, err), out, err
+        )
 
     @property
     def optional_hooks(self) -> OptionalHooks:
@@ -243,6 +245,18 @@ class Frontend(ABC):
             reason = "missing"
         return {"code": 1, "exc_type": "RuntimeError", "exc_msg": f"Backend response file {result_file} is {reason}"}
 
+    def _parse_requires(self, cmd: str, result: JsonValue, out: str, err: str) -> tuple[Requirement, ...]:
+        if not isinstance(result, list) or not all(isinstance(i, str) for i in result):
+            self._unexpected_response(cmd, result, "list of string", out, err)
+        requires: list[Requirement] = []
+        for entry in result:
+            try:
+                requires.append(Requirement(entry))
+            except InvalidRequirement as exc:
+                msg = f"{cmd!r} on {self.backend!r} returned invalid requirement {entry!r}"
+                raise BackendFailed({"code": None, "exc_type": "ValueError", "exc_msg": msg}, out, err) from exc
+        return tuple(requires)
+
     def _unexpected_response(
         self,
         cmd: str,
@@ -265,14 +279,15 @@ class Frontend(ABC):
 
         :param config_settings: run arguments
         :returns: outcome
+        :raises BackendFailed: if the backend fails or returns invalid requirements
         """
         if self.optional_hooks["get_requires_for_build_wheel"]:
             result, out, err = self._send(cmd="get_requires_for_build_wheel", config_settings=config_settings)
         else:
             result, out, err = [], "", ""
-        if not isinstance(result, list) or not all(isinstance(i, str) for i in result):
-            self._unexpected_response("get_requires_for_build_wheel", result, "list of string", out, err)
-        return RequiresBuildWheelResult(tuple(Requirement(r) for r in cast("list[str]", result)), out, err)
+        return RequiresBuildWheelResult(
+            self._parse_requires("get_requires_for_build_wheel", result, out, err), out, err
+        )
 
     def get_requires_for_build_editable(
         self,
@@ -283,14 +298,15 @@ class Frontend(ABC):
 
         :param config_settings: run arguments
         :returns: outcome
+        :raises BackendFailed: if the backend fails or returns invalid requirements
         """
         if self.optional_hooks["get_requires_for_build_editable"]:
             result, out, err = self._send(cmd="get_requires_for_build_editable", config_settings=config_settings)
         else:
             result, out, err = [], "", ""
-        if not isinstance(result, list) or not all(isinstance(i, str) for i in result):
-            self._unexpected_response("get_requires_for_build_editable", result, "list of string", out, err)
-        return RequiresBuildEditableResult(tuple(Requirement(r) for r in cast("list[str]", result)), out, err)
+        return RequiresBuildEditableResult(
+            self._parse_requires("get_requires_for_build_editable", result, out, err), out, err
+        )
 
     def prepare_metadata_for_build_wheel(
         self,
@@ -450,17 +466,23 @@ class Frontend(ABC):
                 msg = f"missing wheel file return by backed {wheel!r}"
                 raise RuntimeError(msg)
             out, err = result.out, result.err
-            extract_to = str(metadata_directory)
             basename = None
+            cleared: set[str] = set()
+            members: list[ZipInfo] = []
             with ZipFile(str(wheel), "r") as zip_file:
-                for name in zip_file.namelist():  # pragma: no branch # the loop always finishes the archive
-                    root = Path(name).parts[0]
+                for member in zip_file.infolist():
+                    if ".dist-info" not in member.filename:
+                        continue
+                    root = Path(member.filename).parts[0]
                     if not root.endswith(".dist-info"):
                         continue
-                    if basename is None:
+                    if root not in cleared:
                         ensure_empty_dir(metadata_directory / root)
+                        cleared.add(root)
                     basename = root
-                    zip_file.extract(name, extract_to)
+                    members.append(member)
+                # Different spellings can share a directory on case-insensitive filesystems.
+                zip_file.extractall(metadata_directory, members)
         if basename is None:  # pragma: no branch # the missing-dist-info arm is covered by a separate test
             msg = f"no .dist-info found inside generated wheel {wheel}"
             raise RuntimeError(msg)

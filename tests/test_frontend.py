@@ -421,6 +421,12 @@ def test_create_args_from_folder_rejects_bad_build_system_type(tmp_path: Path, t
         pytest.param(":build", id="missing-module"),
         pytest.param("example::extra", id="empty-object"),
         pytest.param("example:build:extra", id="second-object"),
+        pytest.param(".example", id="leading-dot-module"),
+        pytest.param("example.", id="trailing-dot-module"),
+        pytest.param("example..backend", id="empty-module-segment"),
+        pytest.param("example:.backend", id="leading-dot-object"),
+        pytest.param("example:backend.", id="trailing-dot-object"),
+        pytest.param("example:backend..nested", id="empty-object-segment"),
     ],
 )
 def test_create_args_from_folder_rejects_invalid_backend_reference(tmp_path: Path, backend: str) -> None:
@@ -497,6 +503,31 @@ def test_bad_return_type_get_requires_for_build(of_type: str, local_builder: Cal
     exc = context.value
     msg = f"'get_requires_for_build_{of_type}' on 'build_tester' returned 1 but expected type 'list of string'"
     assert (exc.exc_msg, exc.exc_type) == (msg, "TypeError")
+
+
+@pytest.mark.parametrize(
+    "of_type",
+    [pytest.param("sdist", id="sdist"), pytest.param("wheel", id="wheel"), pytest.param("editable", id="editable")],
+)
+def test_invalid_requirement_get_requires_for_build(of_type: str, local_builder: Callable[[str], Path]) -> None:
+    tmp_path = local_builder(f"""
+        import sys
+
+        def get_requires_for_build_{of_type}(config_settings=None):
+            print("hook stdout")
+            print("hook stderr", file=sys.stderr)
+            return ["wheel", "not a requirement!!"]
+        """)
+    frontend = SubprocessFrontend(*SubprocessFrontend.create_args_from_folder(tmp_path)[:-1])
+
+    with pytest.raises(BackendFailed) as context:
+        getattr(frontend, f"get_requires_for_build_{of_type}")()
+
+    exc = context.value
+    msg = f"'get_requires_for_build_{of_type}' on 'build_tester' returned invalid requirement 'not a requirement!!'"
+    assert (exc.exc_msg, exc.exc_type) == (msg, "ValueError")
+    assert "hook stdout" in exc.out
+    assert "hook stderr" in exc.err
 
 
 def test_bad_return_type_build_sdist(local_builder: Callable[[str], Path]) -> None:
@@ -729,6 +760,66 @@ def test_metadata_from_built_replaces_directory_symlink(
     assert not metadata_path.is_symlink()
     assert (metadata_path / "METADATA").is_file()
     assert {entry.name: entry.read_text() for entry in external.iterdir()} == {"keep.txt": "keep"}
+
+
+def test_metadata_from_built_only_extracts_top_level_metadata(local_builder: Callable[[str], Path]) -> None:
+    root = local_builder("""
+        from pathlib import Path
+        from zipfile import ZipFile
+
+        def build_wheel(wheel_directory, config_settings=None, metadata_directory=None):
+            wheel = Path(wheel_directory) / "demo-1-py3-none-any.whl"
+            with ZipFile(wheel, "w") as archive:
+                archive.writestr("demo/module.py", "")
+                archive.writestr("demo/vendor/lib.dist-info/METADATA", "vendored")
+                archive.writestr("demo-1.dist-info/METADATA", "demo")
+                archive.writestr("demo-1.dist-info/licenses/LICENSE", "license")
+                archive.writestr("demo.dist-info.backup/METADATA", "backup")
+            return wheel.name
+        """)
+    output = root / "metadata"
+
+    metadata, _, _ = SubprocessFrontend(*SubprocessFrontend.create_args_from_folder(root)[:-1]).metadata_from_built(
+        output, "wheel"
+    )
+
+    assert metadata == output / "demo-1.dist-info"
+    assert {path.relative_to(output): path.read_text() for path in output.rglob("*") if path.is_file()} == {
+        Path("demo-1.dist-info/METADATA"): "demo",
+        Path("demo-1.dist-info/licenses/LICENSE"): "license",
+    }
+
+
+def test_metadata_from_built_clears_every_dist_info(local_builder: Callable[[str], Path]) -> None:
+    root = local_builder("""
+        from pathlib import Path
+        from zipfile import ZipFile
+
+        def build_wheel(wheel_directory, config_settings=None, metadata_directory=None):
+            wheel = Path(wheel_directory) / "demo-1-py3-none-any.whl"
+            with ZipFile(wheel, "w") as archive:
+                archive.writestr("demo-1.dist-info/METADATA", "demo")
+                archive.writestr("other-2.dist-info/METADATA", "other")
+                archive.writestr("Demo-1.dist-info/RECORD", "record")
+                archive.writestr("demo-1.dist-info/WHEEL", "wheel")
+            return wheel.name
+        """)
+    output = root / "metadata"
+    for name in ("demo-1.dist-info", "other-2.dist-info"):
+        stale = output / name
+        stale.mkdir(parents=True)
+        (stale / "STALE").write_text("stale")
+
+    metadata, _, _ = SubprocessFrontend(*SubprocessFrontend.create_args_from_folder(root)[:-1]).metadata_from_built(
+        output, "wheel"
+    )
+
+    assert metadata == output / "demo-1.dist-info"
+    assert not list(output.rglob("STALE"))
+    assert (metadata / "METADATA").read_text() == "demo"
+    assert (metadata / "WHEEL").read_text() == "wheel"
+    assert (output / "Demo-1.dist-info/RECORD").read_text() == "record"
+    assert (output / "other-2.dist-info/METADATA").read_text() == "other"
 
 
 def test_bad_wheel_metadata_from_built_wheel(local_builder: Callable[[str], Path]) -> None:
