@@ -217,14 +217,7 @@ class Frontend(ABC):
                     sleep(0.001)  # wait a bit for things to happen
             # A communication failure can leave a partial response on disk.
             out, err = status.out_err()
-            if result_file.exists():
-                result = _load_response(result_file)
-            else:
-                result = {
-                    "code": 1,
-                    "exc_type": "RuntimeError",
-                    "exc_msg": f"Backend response file {result_file} is missing",
-                }
+            result = self._load_response(result_file)
             if "return" in result:
                 return _SendResult(result["return"], out, err)
             raise BackendFailed(result, out, err)
@@ -233,6 +226,22 @@ class Frontend(ABC):
     @contextmanager
     def _send_msg(self, cmd: str, result_file: Path, msg: str) -> Iterator[CmdStatus]:
         raise NotImplementedError
+
+    @staticmethod
+    def _load_response(result_file: Path) -> dict[str, JsonValue]:
+        if result_file.exists():
+            try:
+                loaded: JsonValue = json.loads(result_file.read_text(encoding="utf-8"))
+            except (ValueError, RecursionError) as exc:
+                # The decoder also rejects integers and nesting beyond the interpreter's limits.
+                reason = f"invalid: {exc}"
+            else:
+                if isinstance(loaded, dict):
+                    return loaded
+                reason = f"invalid: expected a JSON object, got {type(loaded).__name__}"
+        else:
+            reason = "missing"
+        return {"code": 1, "exc_type": "RuntimeError", "exc_msg": f"Backend response file {result_file} is {reason}"}
 
     def _unexpected_response(
         self,
@@ -512,27 +521,6 @@ def _response_file(cmd: str) -> Generator[Path, None, None]:
                 exc.add_note(f"Could not remove {response}: {cleanup_error}")
             raise
         response.unlink()
-
-
-def _load_response(result_file: Path) -> dict[str, JsonValue]:
-    try:
-        with result_file.open("rt", encoding="utf-8") as result_handler:
-            loaded: JsonValue = json.load(result_handler)
-    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
-        return {
-            "code": 1,
-            "exc_type": "RuntimeError",
-            "exc_msg": f"Backend response file {result_file} is invalid: {exc}",
-        }
-    if not isinstance(loaded, dict):
-        return {
-            "code": 1,
-            "exc_type": "RuntimeError",
-            "exc_msg": (
-                f"Backend response file {result_file} is invalid: expected a JSON object, got {type(loaded).__name__}"
-            ),
-        }
-    return loaded
 
 
 class _SendResult(NamedTuple):

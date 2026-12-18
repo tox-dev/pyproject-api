@@ -15,6 +15,8 @@ import pytest
 from pyproject_api import BackendFailed, SubprocessFrontend
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
+
     import pytest_mock
 
     from pyproject_api import SdistResult
@@ -97,21 +99,25 @@ def test_locked_response_preserves_pipe_failure(tmp_path: Path, mocker: pytest_m
     assert failure.__notes__ == [f"Could not remove {response}: file locked"]
 
 
-def test_locked_response_preserves_backend_failure(tmp_path: Path, mocker: pytest_mock.MockerFixture) -> None:
+@pytest.fixture
+def backend_response(tmp_path: Path, mocker: pytest_mock.MockerFixture) -> Iterator[Path]:
     with NamedTemporaryFile(dir=tmp_path) as marker:
         mocker.patch("pyproject_api._frontend.NamedTemporaryFile", autospec=True, return_value=marker)
-        response = Path(marker.name).with_suffix(".json")
-        response.write_text('{"code": 1, "exc_type": "ValueError", "exc_msg": "bad input"}', encoding="utf-8")
         mocker.patch.object(Popen, "communicate", autospec=True, return_value=("build log", "diagnostic"))
-        mocker.patch.object(Path, "unlink", autospec=True, side_effect=PermissionError("file locked"))
+        yield Path(marker.name).with_suffix(".json")
 
-        with pytest.raises(BackendFailed) as caught:
-            SubprocessFrontend(tmp_path, (), "sys", None, ()).send_cmd("_optional_hooks")
+
+def test_locked_response_preserves_backend_failure(backend_response: Path, mocker: pytest_mock.MockerFixture) -> None:
+    backend_response.write_text('{"code": 1, "exc_type": "ValueError", "exc_msg": "bad input"}', encoding="utf-8")
+    mocker.patch.object(Path, "unlink", autospec=True, side_effect=PermissionError("file locked"))
+
+    with pytest.raises(BackendFailed) as caught:
+        SubprocessFrontend(backend_response.parent, (), "sys", None, ()).send_cmd("_optional_hooks")
 
     failure = caught.value
     assert (failure.code, failure.exc_type, failure.exc_msg) == (1, "ValueError", "bad input")
     assert (failure.out, failure.err) == ("build log", "diagnostic")
-    assert failure.__notes__ == [f"Could not remove {response}: file locked"]
+    assert failure.__notes__ == [f"Could not remove {backend_response}: file locked"]
 
 
 @pytest.mark.parametrize(
@@ -119,6 +125,8 @@ def test_locked_response_preserves_backend_failure(tmp_path: Path, mocker: pytes
     [
         pytest.param(b"", "is invalid:", id="empty"),
         pytest.param(b'{"return": ', "is invalid:", id="truncated"),
+        pytest.param(b"[" * 100_000, "is invalid:", id="deeply-nested"),
+        pytest.param(b"1" * 5000, "is invalid:", id="large-integer"),
         pytest.param(b"\xff\xfe", "is invalid:", id="undecodable"),
         pytest.param(b"null", "expected a JSON object, got NoneType", id="null"),
         pytest.param(b'["return"]', "expected a JSON object, got list", id="list"),
@@ -128,24 +136,19 @@ def test_locked_response_preserves_backend_failure(tmp_path: Path, mocker: pytes
 def test_invalid_response_file_raises_backend_failed(
     raw_bytes: bytes,
     expected_fragment: str,
-    tmp_path: Path,
-    mocker: pytest_mock.MockerFixture,
+    backend_response: Path,
 ) -> None:
-    with NamedTemporaryFile(dir=tmp_path) as marker:
-        mocker.patch("pyproject_api._frontend.NamedTemporaryFile", autospec=True, return_value=marker)
-        response = Path(marker.name).with_suffix(".json")
-        response.write_bytes(raw_bytes)
-        mocker.patch.object(Popen, "communicate", autospec=True, return_value=("build stdout", "backend stderr"))
+    backend_response.write_bytes(raw_bytes)
 
-        with pytest.raises(BackendFailed) as caught:
-            SubprocessFrontend(tmp_path, (), "sys", None, ()).send_cmd("_optional_hooks")
+    with pytest.raises(BackendFailed) as caught:
+        SubprocessFrontend(backend_response.parent, (), "sys", None, ()).send_cmd("_optional_hooks")
 
     failure = caught.value
     assert (failure.code, failure.exc_type) == (1, "RuntimeError")
     assert expected_fragment in failure.exc_msg
-    assert str(response) in failure.exc_msg
-    assert (failure.out, failure.err) == ("build stdout", "backend stderr")
-    assert not response.exists()
+    assert str(backend_response) in failure.exc_msg
+    assert (failure.out, failure.err) == ("build log", "diagnostic")
+    assert not backend_response.exists()
 
 
 def test_backend_path_keeps_existing_pythonpath(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

@@ -1,1 +1,2 @@
-Raise ``BackendFailed`` with the captured backend output when a backend response file is truncated, undecodable, or not a JSON object instead of letting ``json.load`` fail unhandled.
+If the backend leaves an incomplete or invalid response file, ``BackendFailed`` now includes the backend's
+standard output and standard error.
