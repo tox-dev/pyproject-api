@@ -499,6 +499,31 @@ def test_bad_return_type_get_requires_for_build(of_type: str, local_builder: Cal
     assert (exc.exc_msg, exc.exc_type) == (msg, "TypeError")
 
 
+@pytest.mark.parametrize(
+    "of_type",
+    [pytest.param("sdist", id="sdist"), pytest.param("wheel", id="wheel"), pytest.param("editable", id="editable")],
+)
+def test_invalid_requirement_get_requires_for_build(of_type: str, local_builder: Callable[[str], Path]) -> None:
+    tmp_path = local_builder(f"""
+        import sys
+
+        def get_requires_for_build_{of_type}(config_settings=None):
+            print("hook stdout")
+            print("hook stderr", file=sys.stderr)
+            return ["wheel", "not a requirement!!"]
+        """)
+    frontend = SubprocessFrontend(*SubprocessFrontend.create_args_from_folder(tmp_path)[:-1])
+
+    with pytest.raises(BackendFailed) as context:
+        getattr(frontend, f"get_requires_for_build_{of_type}")()
+
+    exc = context.value
+    msg = f"'get_requires_for_build_{of_type}' on 'build_tester' returned invalid requirement 'not a requirement!!'"
+    assert (exc.exc_msg, exc.exc_type) == (msg, "ValueError")
+    assert "hook stdout" in exc.out
+    assert "hook stderr" in exc.err
+
+
 def test_bad_return_type_build_sdist(local_builder: Callable[[str], Path]) -> None:
     tmp_path = local_builder("def build_sdist(sdist_directory, config_settings=None): return 1")
     frontend = SubprocessFrontend(*SubprocessFrontend.create_args_from_folder(tmp_path)[:-1])
