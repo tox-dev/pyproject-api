@@ -21,7 +21,7 @@ from time import sleep
 from typing import TYPE_CHECKING, Any, Final, Literal, NamedTuple, NoReturn, TypeAlias, TypedDict, cast
 from zipfile import ZipFile
 
-from packaging.requirements import Requirement
+from packaging.requirements import InvalidRequirement, Requirement
 
 from ._util import ensure_empty_dir
 
@@ -191,9 +191,9 @@ class Frontend(ABC):
             result, out, err = self._send(cmd="get_requires_for_build_sdist", config_settings=config_settings)
         else:
             result, out, err = [], "", ""
-        if not isinstance(result, list) or not all(isinstance(i, str) for i in result):
-            self._unexpected_response("get_requires_for_build_sdist", result, "list of string", out, err)
-        return RequiresBuildSdistResult(tuple(Requirement(r) for r in cast("list[str]", result)), out, err)
+        return RequiresBuildSdistResult(
+            self._parse_requires("get_requires_for_build_sdist", result, out, err), out, err
+        )
 
     @property
     def optional_hooks(self) -> OptionalHooks:
@@ -235,6 +235,18 @@ class Frontend(ABC):
     def _send_msg(self, cmd: str, result_file: Path, msg: str) -> Iterator[CmdStatus]:
         raise NotImplementedError
 
+    def _parse_requires(self, cmd: str, result: JsonValue, out: str, err: str) -> tuple[Requirement, ...]:
+        if not isinstance(result, list) or not all(isinstance(i, str) for i in result):
+            self._unexpected_response(cmd, result, "list of string", out, err)
+        requires: list[Requirement] = []
+        for entry in cast("list[str]", result):
+            try:
+                requires.append(Requirement(entry))
+            except InvalidRequirement as exc:
+                msg = f"{cmd!r} on {self.backend!r} returned invalid requirement {entry!r}"
+                raise BackendFailed({"code": None, "exc_type": "ValueError", "exc_msg": msg}, out, err) from exc
+        return tuple(requires)
+
     def _unexpected_response(
         self,
         cmd: str,
@@ -262,9 +274,9 @@ class Frontend(ABC):
             result, out, err = self._send(cmd="get_requires_for_build_wheel", config_settings=config_settings)
         else:
             result, out, err = [], "", ""
-        if not isinstance(result, list) or not all(isinstance(i, str) for i in result):
-            self._unexpected_response("get_requires_for_build_wheel", result, "list of string", out, err)
-        return RequiresBuildWheelResult(tuple(Requirement(r) for r in cast("list[str]", result)), out, err)
+        return RequiresBuildWheelResult(
+            self._parse_requires("get_requires_for_build_wheel", result, out, err), out, err
+        )
 
     def get_requires_for_build_editable(
         self,
@@ -280,9 +292,9 @@ class Frontend(ABC):
             result, out, err = self._send(cmd="get_requires_for_build_editable", config_settings=config_settings)
         else:
             result, out, err = [], "", ""
-        if not isinstance(result, list) or not all(isinstance(i, str) for i in result):
-            self._unexpected_response("get_requires_for_build_editable", result, "list of string", out, err)
-        return RequiresBuildEditableResult(tuple(Requirement(r) for r in cast("list[str]", result)), out, err)
+        return RequiresBuildEditableResult(
+            self._parse_requires("get_requires_for_build_editable", result, out, err), out, err
+        )
 
     def prepare_metadata_for_build_wheel(
         self,
