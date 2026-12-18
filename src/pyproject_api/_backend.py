@@ -20,7 +20,7 @@ import sys
 import traceback
 
 
-class MissingCommand(TypeError):  # ruff:ignore[error-suffix-on-exception-name]  # the frontend reports it by this name  # simplint: ignore[missing-from-all]  # backend-only exception
+class MissingCommand(TypeError):  # ruff:ignore[exception-class-without-error-suffix]  # the frontend reports it by this name  # simplint: ignore[missing-from-all]  # backend-only exception
     ...
 
 
@@ -44,7 +44,7 @@ class BackendProxy:  # simplint: ignore[missing-from-all]  # backend-only proxy
     def __str__(self):
         return f"{self.__class__.__name__}(backend={self.backend})"
 
-    def _exit(self):  # ruff:ignore[no-self-use]  # called through BackendProxy.__call__
+    def _exit(self):  # ruff:ignore[unused-self]  # called through BackendProxy.__call__
         return 0
 
     def _optional_hooks(self):
@@ -85,7 +85,7 @@ def run(argv):  # simplint: ignore[missing-from-all]  # backend script entry poi
         # ignore messages that are not valid JSON and contain a valid result path
         try:
             parsed_message, result_file = _parse_request(content)
-        except Exception:  # ruff:ignore[blind-except]  # any malformed request is reported and skipped
+        except Exception:  # ruff:ignore[catch-exception-or-base-exception]  # any malformed request is reported and skipped
             print(f"Backend: incorrect request to backend: {content}", file=sys.stderr)
             flush()
         else:
@@ -113,7 +113,7 @@ def _execute(backend_proxy, parsed_message):
         print("Backend: run command {} with args {}".format(cmd, parsed_message["kwargs"]))
         result["return"] = backend_proxy(cmd, **parsed_message["kwargs"])
         return result, json.dumps(result)
-    except BaseException as exception:  # ruff:ignore[blind-except]  # every failure is sent back to the frontend
+    except BaseException as exception:  # ruff:ignore[catch-exception-or-base-exception]  # every failure is sent back to the frontend
         try:
             result = {
                 "code": exception.code if isinstance(exception, SystemExit) else 1,
@@ -121,7 +121,7 @@ def _execute(backend_proxy, parsed_message):
                 "exc_msg": str(exception),
             }
             response = json.dumps(result)
-        except BaseException:  # ruff:ignore[blind-except]  # the exception itself may not serialize
+        except BaseException:  # ruff:ignore[catch-exception-or-base-exception]  # the exception itself may not serialize
             result = {
                 "code": 1,
                 "exc_type": "RuntimeError",
@@ -136,11 +136,11 @@ def _execute(backend_proxy, parsed_message):
 def _write_response(result_file, result, response):
     try:
         encoding = locale.getpreferredencoding(do_setlocale=False)
-        with open(  # ruff:ignore[builtin-open, write-whole-file]  # the module stays Python 2.7 compatible
+        with open(  # ruff:ignore[builtin-open, manual-path-write]  # the module stays Python 2.7 compatible
             result_file, "w", encoding=encoding
         ) as file_handler:
             file_handler.write(response)
-    except Exception:  # ruff:ignore[blind-except]  # the frontend learns of the failure from the missing response
+    except Exception:  # ruff:ignore[catch-exception-or-base-exception]  # the frontend learns of the failure from the missing response
         traceback.print_exc()
     finally:
         # used as done marker by frontend

@@ -52,11 +52,11 @@ _METADATA: Final[MappingProxyType[str, str]] = MappingProxyType({
 })
 
 
-def get_requires_for_build_wheel(config_settings: dict[str, str] | None = None) -> list[str]:  # ruff:ignore[unused-function-argument]  # the hook signature is fixed by PEP 517
+def get_requires_for_build_wheel(config_settings: dict[str, str] | None = None) -> list[str]:  # ruff:ignore[unused-function-parameter]  # the hook signature is fixed by PEP 517
     return []  # pragma: no cover # only executed in non-host pythons
 
 
-def build_sdist(sdist_directory: str, config_settings: dict[str, str] | None = None) -> str:  # ruff:ignore[unused-function-argument]  # the hook signature is fixed by PEP 517
+def build_sdist(sdist_directory: str, config_settings: dict[str, str] | None = None) -> str:  # ruff:ignore[unused-function-parameter]  # the hook signature is fixed by PEP 517
     result = f"{_NAME}-{_VERSION}.tar.gz"
     with tarfile.open(str(Path(sdist_directory) / result), "w:gz") as tar:
         root = Path(__file__).parent
@@ -65,13 +65,13 @@ def build_sdist(sdist_directory: str, config_settings: dict[str, str] | None = N
     return result
 
 
-def get_requires_for_build_sdist(config_settings: dict[str, str] | None = None) -> list[str]:  # ruff:ignore[unused-function-argument]  # the hook signature is fixed by PEP 517
+def get_requires_for_build_sdist(config_settings: dict[str, str] | None = None) -> list[str]:  # ruff:ignore[unused-function-parameter]  # the hook signature is fixed by PEP 517
     return []  # pragma: no cover # only executed in non-host pythons
 
 
 if "HAS_REQUIRES_EDITABLE" in os.environ:
 
-    def get_requires_for_build_editable(config_settings: dict[str, str] | None = None) -> list[str]:  # ruff:ignore[unused-function-argument]  # the hook signature is fixed by PEP 517
+    def get_requires_for_build_editable(config_settings: dict[str, str] | None = None) -> list[str]:  # ruff:ignore[unused-function-parameter]  # the hook signature is fixed by PEP 517
         return [1] if "REQUIRES_EDITABLE_BAD_RETURN" in os.environ else ["editables"]  # type: ignore[invalid-return-type]  # returns a bad type on purpose for the test
 
 
@@ -79,7 +79,7 @@ if "HAS_PREPARE_EDITABLE" in os.environ:
 
     def prepare_metadata_for_build_editable(
         metadata_directory: str,
-        config_settings: dict[str, str] | None = None,  # ruff:ignore[unused-function-argument]  # the hook signature is fixed by PEP 517
+        config_settings: dict[str, str] | None = None,  # ruff:ignore[unused-function-parameter]  # the hook signature is fixed by PEP 517
     ) -> str:
         dest = Path(metadata_directory) / _DIST_INFO
         dest.mkdir(parents=True)
@@ -104,7 +104,7 @@ def build_editable(
 def build_wheel(
     wheel_directory: str,
     metadata_directory: str | None = None,
-    config_settings: dict[str, str] | None = None,  # ruff:ignore[unused-function-argument]  # the hook signature is fixed by PEP 517
+    config_settings: dict[str, str] | None = None,  # ruff:ignore[unused-function-parameter]  # the hook signature is fixed by PEP 517
 ) -> str:
     base_name = f"{_NAME}-{_VERSION}-py{sys.version_info[0]}-none-any.whl"
     path = Path(wheel_directory) / base_name

@@ -48,7 +48,7 @@ class SubprocessFrontend(Frontend):
         self.executable = sys.executable
 
     @contextmanager
-    def _send_msg(self, cmd: str, result_file: Path, msg: str) -> Generator[SubprocessCmdStatus, None, None]:  # ruff:ignore[unused-method-argument]  # mirrors the Frontend._send_msg signature
+    def _send_msg(self, cmd: str, result_file: Path, msg: str) -> Generator[SubprocessCmdStatus, None, None]:  # ruff:ignore[unused-method-parameter]  # mirrors the Frontend._send_msg signature
         env = os.environ.copy()
         # PYTHONPATH would split a backend path at its own path-list separator, so the backend script reads a JSON list
         env["_PYPROJECT_API_BACKEND_PATH"] = json.dumps([str(i) for i in self._backend_paths])
@@ -100,7 +100,7 @@ class SubprocessCmdStatus(CmdStatus, Thread):  # simplint: ignore[unexported-pub
     def run(self) -> None:
         try:
             output = self.process.communicate(input=self._msg)
-        except BaseException as exc:  # ruff:ignore[blind-except]  # forward worker failures to the waiting frontend
+        except BaseException as exc:  # ruff:ignore[catch-exception-or-base-exception]  # forward worker failures to the waiting frontend
             self._out_err.set_exception(exc)
         else:
             self._out_err.set_result(output)

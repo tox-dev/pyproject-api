@@ -85,14 +85,14 @@ class Frontend(ABC):
     #: backend requirements when the ``pyproject.toml`` does not specify it
     LEGACY_REQUIRES: tuple[Requirement, ...] = (Requirement("setuptools >= 40.8.0"),)
 
-    def __init__(  # ruff:ignore[too-many-arguments, too-many-positional-arguments]  # public constructor signature
+    def __init__(  # ruff:ignore[too-many-parameters, too-many-positional-parameters]  # public constructor signature
         self,
         root: Path,
         backend_paths: tuple[Path, ...],
         backend_module: str,
         backend_obj: str | None,
         requires: tuple[Requirement, ...],
-        reuse_backend: bool = True,  # ruff:ignore[boolean-type-hint-positional-argument, boolean-default-value-positional-argument]  # public keyword parameter
+        reuse_backend: bool = True,  # ruff:ignore[boolean-annotated-positional-parameter, boolean-positional-parameter-default]  # public keyword parameter
     ) -> None:
         """
         Create a new frontend.
@@ -481,7 +481,7 @@ class Frontend(ABC):
         return metadata_directory / basename, out, err  # simplint: ignore[long-tuple-return]  # preserve tuple API
 
     @contextmanager
-    def _wheel_directory(self) -> Generator[Path, None, None]:  # ruff:ignore[no-self-use]  # shared with the build helpers that call it
+    def _wheel_directory(self) -> Generator[Path, None, None]:  # ruff:ignore[unused-self]  # shared with the build helpers that call it
         with TemporaryDirectory() as wheel_directory:
             yield Path(wheel_directory)
 
@@ -543,7 +543,7 @@ class _SendResult(NamedTuple):
     err: str
 
 
-class BackendFailed(RuntimeError):  # ruff:ignore[error-suffix-on-exception-name]  # public exception name, kept for users
+class BackendFailed(RuntimeError):  # ruff:ignore[exception-class-without-error-suffix]  # public exception name, kept for users
     """
     An error of the build backend.
 
