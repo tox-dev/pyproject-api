@@ -444,6 +444,7 @@ class Frontend(ABC):
             out, err = result.out, result.err
             extract_to = str(metadata_directory)
             basename = None
+            cleared: set[str] = set()
             with ZipFile(str(wheel), "r") as zip_file:
                 for member in zip_file.infolist():
                     if ".dist-info" not in member.filename:
@@ -451,8 +452,9 @@ class Frontend(ABC):
                     root = Path(member.filename).parts[0]
                     if not root.endswith(".dist-info"):
                         continue
-                    if basename is None:
+                    if root not in cleared:
                         ensure_empty_dir(metadata_directory / root)
+                        cleared.add(root)
                     basename = root
                     zip_file.extract(member, extract_to)
         if basename is None:  # pragma: no branch # the missing-dist-info arm is covered by a separate test

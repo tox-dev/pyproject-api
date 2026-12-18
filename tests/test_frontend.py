@@ -759,6 +759,37 @@ def test_metadata_from_built_only_extracts_top_level_metadata(local_builder: Cal
     }
 
 
+def test_metadata_from_built_clears_every_dist_info(local_builder: Callable[[str], Path]) -> None:
+    root = local_builder("""
+        from pathlib import Path
+        from zipfile import ZipFile
+
+        def build_wheel(wheel_directory, config_settings=None, metadata_directory=None):
+            wheel = Path(wheel_directory) / "demo-1-py3-none-any.whl"
+            with ZipFile(wheel, "w") as archive:
+                archive.writestr("demo-1.dist-info/METADATA", "demo")
+                archive.writestr("other-2.dist-info/METADATA", "other")
+                archive.writestr("demo-1.dist-info/WHEEL", "wheel")
+            return wheel.name
+        """)
+    output = root / "metadata"
+    for name in ("demo-1.dist-info", "other-2.dist-info"):
+        stale = output / name
+        stale.mkdir(parents=True)
+        (stale / "STALE").write_text("stale")
+
+    metadata, _, _ = SubprocessFrontend(*SubprocessFrontend.create_args_from_folder(root)[:-1]).metadata_from_built(
+        output, "wheel"
+    )
+
+    assert metadata == output / "demo-1.dist-info"
+    assert {path.relative_to(output): path.read_text() for path in output.rglob("*") if path.is_file()} == {
+        Path("demo-1.dist-info/METADATA"): "demo",
+        Path("demo-1.dist-info/WHEEL"): "wheel",
+        Path("other-2.dist-info/METADATA"): "other",
+    }
+
+
 def test_bad_wheel_metadata_from_built_wheel(local_builder: Callable[[str], Path]) -> None:
     txt = """
     import sys
