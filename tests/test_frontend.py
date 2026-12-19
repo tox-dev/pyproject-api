@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 import pickle  # ruff:ignore[suspicious-pickle-import]  # tests that the exception survives pickling
 import re
@@ -243,6 +244,26 @@ def test_create_args_from_folder_rejects_unresolvable_backend_path(
     mocker.patch.object(Path, "resolve", autospec=True, side_effect=RuntimeError("Symlink loop"))
 
     with pytest.raises(ValueError, match=r"backend-path entry '\.' must be a relative path inside the project"):
+        SubprocessFrontend.create_args_from_folder(tmp_path)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows drive-relative and rooted paths")
+@pytest.mark.parametrize(
+    "backend_path",
+    [
+        pytest.param("/{posix}", id="rooted-slash"),
+        pytest.param(r"\{relative}", id="rooted-backslash"),
+        pytest.param("{drive}sub", id="drive-relative"),
+    ],
+)
+def test_create_args_from_folder_rejects_anchored_backend_path(
+    tmp_path: Path, backend_path: str
+) -> None:  # pragma: win32 cover
+    relative = tmp_path.relative_to(tmp_path.anchor)
+    entry = backend_path.format(posix=relative.as_posix(), relative=relative, drive=tmp_path.drive)
+    (tmp_path / "pyproject.toml").write_text(f"[build-system]\nbackend-path=[{json.dumps(entry)}]\nbuild-backend='b'\n")
+
+    with pytest.raises(ValueError, match=r"backend-path entry .* must be a relative path inside the project"):
         SubprocessFrontend.create_args_from_folder(tmp_path)
 
 
