@@ -75,7 +75,9 @@ Fresh subprocess frontend
 .. autoclass:: SubprocessFrontend
 
 If communication with the backend fails, :class:`SubprocessFrontend` closes the pipes, waits for the child process to
-exit and raises the original exception. A failure reported by the backend still raises :class:`BackendFailed`.
+exit and raises the original exception. If the backend reports a failure or its response file is missing or cannot
+be decoded as a JSON object, :class:`SubprocessFrontend` raises :class:`BackendFailed`. Its ``out`` and ``err``
+attributes contain the backend's standard output and standard error.
 
 For an in-tree backend, :class:`SubprocessFrontend` puts the directories in ``build-system.backend-path`` at the front
 of the backend's ``sys.path``, in the order listed. The caller's ``PYTHONPATH`` stays unchanged.

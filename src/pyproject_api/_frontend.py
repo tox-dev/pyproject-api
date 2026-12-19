@@ -219,15 +219,7 @@ class Frontend(ABC):
                     sleep(0.001)  # wait a bit for things to happen
             # A communication failure can leave a partial response on disk.
             out, err = status.out_err()
-            if result_file.exists():
-                with result_file.open("rt") as result_handler:
-                    result = json.load(result_handler)
-            else:
-                result = {
-                    "code": 1,
-                    "exc_type": "RuntimeError",
-                    "exc_msg": f"Backend response file {result_file} is missing",
-                }
+            result = self._load_response(result_file)
             if "return" in result:
                 return _SendResult(result["return"], out, err)
             raise BackendFailed(result, out, err)
@@ -236,6 +228,22 @@ class Frontend(ABC):
     @contextmanager
     def _send_msg(self, cmd: str, result_file: Path, msg: str) -> Iterator[CmdStatus]:
         raise NotImplementedError
+
+    @staticmethod
+    def _load_response(result_file: Path) -> dict[str, JsonValue]:
+        if result_file.exists():
+            try:
+                loaded: JsonValue = json.loads(result_file.read_text(encoding="utf-8"))
+            except (ValueError, RecursionError) as exc:
+                # The decoder also rejects integers and nesting beyond the interpreter's limits.
+                reason = f"invalid: {exc}"
+            else:
+                if isinstance(loaded, dict):
+                    return loaded
+                reason = f"invalid: expected a JSON object, got {type(loaded).__name__}"
+        else:
+            reason = "missing"
+        return {"code": 1, "exc_type": "RuntimeError", "exc_msg": f"Backend response file {result_file} is {reason}"}
 
     def _parse_requires(self, cmd: str, result: JsonValue, out: str, err: str) -> tuple[Requirement, ...]:
         if not isinstance(result, list) or not all(isinstance(i, str) for i in result):
