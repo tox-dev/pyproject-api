@@ -67,12 +67,12 @@ nitpick_ignore: Final[list[tuple[str, str]]] = []
 
 def setup(app: Sphinx) -> None:
     class PatchedPythonDomain(PythonDomain):
-        def resolve_xref(  # ruff:ignore[too-many-arguments, too-many-positional-arguments]  # the signature is Sphinx's resolve_xref override
+        def resolve_xref(  # ruff:ignore[too-many-parameters, too-many-positional-parameters]  # the signature is Sphinx's resolve_xref override
             self,
             env: BuildEnvironment,
             fromdocname: str,
             builder: Builder,
-            type: str,  # ruff:ignore[builtin-argument-shadowing]  # the name is fixed by Sphinx's resolve_xref signature
+            type: str,  # ruff:ignore[builtin-parameter-shadowing]  # the name is fixed by Sphinx's resolve_xref signature
             target: str,
             node: pending_xref,
             contnode: Element,
