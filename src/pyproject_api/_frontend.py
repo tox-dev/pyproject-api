@@ -496,9 +496,10 @@ class Frontend(ABC):
 
 def _in_tree_path(folder: Path, entry: str) -> Path:
     path = folder / entry
-    # Python 3.15 on Windows resolves a path containing NUL instead of raising
+    # Python 3.15 on Windows resolves a path containing NUL instead of raising; anchor also catches
+    # rooted ("/...", "\...") and drive-relative ("C:...") entries on Windows where is_absolute() is False.
     try:
-        inside = "\0" not in entry and not Path(entry).is_absolute() and path.resolve().is_relative_to(folder.resolve())
+        inside = "\0" not in entry and not Path(entry).anchor and path.resolve().is_relative_to(folder.resolve())
     except (OSError, RuntimeError):  # RuntimeError: symlink loop before Python 3.13
         inside = False
     if not inside:

@@ -246,6 +246,33 @@ def test_create_args_from_folder_rejects_unresolvable_backend_path(
         SubprocessFrontend.create_args_from_folder(tmp_path)
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows drive-relative and rooted paths")
+@pytest.mark.parametrize(
+    "kind",
+    [
+        pytest.param("rooted-slash", id="rooted-slash"),
+        pytest.param("rooted-backslash", id="rooted-backslash"),
+        pytest.param("drive-relative", id="drive-relative"),
+    ],
+)
+def test_create_args_from_folder_rejects_anchored_backend_path_on_windows(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kind: str
+) -> None:
+    (tmp_path / "sub").mkdir()
+    monkeypatch.chdir(tmp_path)
+    rel_no_anchor = tmp_path.relative_to(tmp_path.anchor)
+    entries = {
+        "rooted-slash": f"/{rel_no_anchor.as_posix()}",
+        "rooted-backslash": f"\\{rel_no_anchor}",
+        "drive-relative": f"{tmp_path.drive}sub",
+    }
+    entry = entries[kind]
+    (tmp_path / "pyproject.toml").write_text(f"[build-system]\nbackend-path = ['{entry}']\nbuild-backend = 'b'\n")
+
+    with pytest.raises(ValueError, match=r"backend-path entry .* must be a relative path inside the project"):
+        SubprocessFrontend.create_args_from_folder(tmp_path)
+
+
 @pytest.fixture(scope="session")
 def demo_pkg_inline() -> Path:
     return Path(__file__).absolute().parent / "demo_pkg_inline"
