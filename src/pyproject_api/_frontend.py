@@ -131,7 +131,7 @@ class Frontend(ABC):
         :param folder: the python project folder
         :returns: the frontend creation args
         :raises ValueError: if ``build-system`` is not a table, one of its keys has an invalid value, or a
-            ``backend-path`` entry does not resolve inside the project (PEP-517 in-tree backends)
+            ``backend-path`` entry is not relative to the project root or resolves outside the project
 
         E.g., to create a frontend from a python project folder:
 
@@ -496,8 +496,8 @@ class Frontend(ABC):
 
 def _in_tree_path(folder: Path, entry: str) -> Path:
     path = folder / entry
-    # Python 3.15 on Windows resolves a path containing NUL instead of raising; anchor also catches
-    # rooted ("/...", "\...") and drive-relative ("C:...") entries on Windows where is_absolute() is False.
+    # Python 3.15 on Windows resolves a path containing NUL instead of raising
+    # On Windows, is_absolute() misses paths with only a drive or only a root.
     try:
         inside = "\0" not in entry and not Path(entry).anchor and path.resolve().is_relative_to(folder.resolve())
     except (OSError, RuntimeError):  # RuntimeError: symlink loop before Python 3.13

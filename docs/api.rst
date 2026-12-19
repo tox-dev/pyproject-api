@@ -82,6 +82,9 @@ attributes contain the backend's standard output and standard error.
 For an in-tree backend, :class:`SubprocessFrontend` puts the directories in ``build-system.backend-path`` at the front
 of the backend's ``sys.path``, in the order listed. The caller's ``PYTHONPATH`` stays unchanged.
 
+Each entry must be relative to the project root and resolve inside the project. On Windows, use ``_build``
+instead of ``C:_build``, ``\_build`` or ``/_build``, even if those paths point to the same directory.
+
 For example, with ``backend-path = ["_build"]``, the backend can import ``_build/helper.py`` as ``helper`` even if
 ``PYTHONPATH`` contains another ``helper.py``. A new Python interpreter that the backend starts inherits ``PYTHONPATH``
 by default, but it does not inherit the backend's changes to ``sys.path``. To use the backend's helper there,
