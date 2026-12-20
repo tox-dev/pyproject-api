@@ -62,6 +62,28 @@ def test_cli_rejects_invalid_config_settings(setting: str, capsys: pytest.Captur
 
 
 @pytest.mark.parametrize(
+    ("name", "reason"),
+    [
+        pytest.param("missing", "does not exist", id="missing"),
+        pytest.param("pyproject.toml", "is not a directory", id="file"),
+    ],
+)
+def test_cli_rejects_invalid_source_directory(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], name: str, reason: str
+) -> None:
+    project_file = tmp_path / "pyproject.toml"
+    project_file.touch()
+    source = str(tmp_path / name)
+
+    with pytest.raises(SystemExit) as exc_info:
+        pyproject_api.__main__.main([source, "--wheel"])
+
+    assert exc_info.value.code == 2
+    assert f"source directory {source!r} {reason}" in capsys.readouterr().err
+    assert list(tmp_path.iterdir()) == [project_file]
+
+
+@pytest.mark.parametrize(
     ("distribution", "filename"),
     [
         pytest.param("--sdist", "demo_pkg_inline-1.0.0.tar.gz", id="sdist"),
