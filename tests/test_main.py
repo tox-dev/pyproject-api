@@ -61,6 +61,28 @@ def test_cli_rejects_invalid_config_settings(setting: str, capsys: pytest.Captur
     assert "expected a config setting in the form KEY=VALUE" in capsys.readouterr().err
 
 
+def test_cli_rejects_missing_source_directory(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    missing = tmp_path / "missing"
+
+    with pytest.raises(SystemExit) as exc_info:
+        pyproject_api.__main__.main([str(missing), "--wheel"])
+
+    assert exc_info.value.code == 2
+    assert "does not exist" in capsys.readouterr().err
+    assert not missing.exists()
+
+
+def test_cli_rejects_source_directory_that_is_a_file(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    source = tmp_path / "pyproject.toml"
+    source.touch()
+
+    with pytest.raises(SystemExit) as exc_info:
+        pyproject_api.__main__.main([str(source), "--wheel"])
+
+    assert exc_info.value.code == 2
+    assert "is not a directory" in capsys.readouterr().err
+
+
 @pytest.mark.parametrize(
     ("distribution", "filename"),
     [

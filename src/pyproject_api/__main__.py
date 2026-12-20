@@ -91,7 +91,12 @@ def main(argv: list[str]) -> None:  # simplint: ignore[unexported-public-name]  
         distributions: list[str]
         config_setting: list[tuple[str, str]]
 
-    args = main_parser().parse_args(argv, namespace=Options())
+    parser = main_parser()
+    args = parser.parse_args(argv, namespace=Options())
+    if not args.srcdir.is_dir():
+        # Otherwise a missing directory is created and built as an empty legacy project, and a file fails later.
+        reason = "does not exist" if not args.srcdir.exists() else "is not a directory"
+        parser.error(f"source directory {str(args.srcdir)!r} {reason}")
 
     outdir = (args.outdir or args.srcdir / "dist").absolute()
     # we intentionally do not build editable distributions by default

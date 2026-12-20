@@ -1,0 +1,1 @@
+The command line now exits with an error when the source directory does not exist or is not a directory. Previously, a missing source directory was created and built as an empty project, producing an ``unknown-0.0.0`` distribution, and a file raised ``NotADirectoryError``.
