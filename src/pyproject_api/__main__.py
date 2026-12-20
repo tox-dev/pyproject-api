@@ -31,7 +31,7 @@ def main_parser() -> argparse.ArgumentParser:  # simplint: ignore[unexported-pub
         type=pathlib.Path,
         nargs="?",
         default=pathlib.Path.cwd(),
-        help="source directory (defaults to current directory)",
+        help="existing source directory (defaults to current directory)",
     )
     parser.add_argument(
         "--sdist",
@@ -94,8 +94,8 @@ def main(argv: list[str]) -> None:  # simplint: ignore[unexported-public-name]  
     parser = main_parser()
     args = parser.parse_args(argv, namespace=Options())
     if not args.srcdir.is_dir():
-        # Otherwise a missing directory is created and built as an empty legacy project, and a file fails later.
-        reason = "does not exist" if not args.srcdir.exists() else "is not a directory"
+        # Creating the default output directory would turn a typo into an empty project.
+        reason = "is not a directory" if args.srcdir.exists() else "does not exist"
         parser.error(f"source directory {str(args.srcdir)!r} {reason}")
 
     outdir = (args.outdir or args.srcdir / "dist").absolute()

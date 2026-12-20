@@ -1,1 +1,2 @@
-The command line now exits with an error when the source directory does not exist or is not a directory. Previously, a missing source directory was created and built as an empty project, producing an ``unknown-0.0.0`` distribution, and a file raised ``NotADirectoryError``.
+``python -m pyproject_api`` now exits with status 2 if the source path is missing or points to a file.
+Previously, a typo could create a directory and build an empty ``unknown-0.0.0`` distribution.

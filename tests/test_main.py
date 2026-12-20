@@ -61,26 +61,26 @@ def test_cli_rejects_invalid_config_settings(setting: str, capsys: pytest.Captur
     assert "expected a config setting in the form KEY=VALUE" in capsys.readouterr().err
 
 
-def test_cli_rejects_missing_source_directory(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    missing = tmp_path / "missing"
+@pytest.mark.parametrize(
+    ("name", "reason"),
+    [
+        pytest.param("missing", "does not exist", id="missing"),
+        pytest.param("pyproject.toml", "is not a directory", id="file"),
+    ],
+)
+def test_cli_rejects_invalid_source_directory(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], name: str, reason: str
+) -> None:
+    project_file = tmp_path / "pyproject.toml"
+    project_file.touch()
+    source = str(tmp_path / name)
 
     with pytest.raises(SystemExit) as exc_info:
-        pyproject_api.__main__.main([str(missing), "--wheel"])
+        pyproject_api.__main__.main([source, "--wheel"])
 
     assert exc_info.value.code == 2
-    assert "does not exist" in capsys.readouterr().err
-    assert not missing.exists()
-
-
-def test_cli_rejects_source_directory_that_is_a_file(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    source = tmp_path / "pyproject.toml"
-    source.touch()
-
-    with pytest.raises(SystemExit) as exc_info:
-        pyproject_api.__main__.main([str(source), "--wheel"])
-
-    assert exc_info.value.code == 2
-    assert "is not a directory" in capsys.readouterr().err
+    assert f"source directory {source!r} {reason}" in capsys.readouterr().err
+    assert list(tmp_path.iterdir()) == [project_file]
 
 
 @pytest.mark.parametrize(
