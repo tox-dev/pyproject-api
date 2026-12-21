@@ -796,6 +796,7 @@ def test_metadata_from_built_only_extracts_top_level_metadata(local_builder: Cal
                 archive.writestr("demo-1.dist-info/METADATA", "demo")
                 archive.writestr("demo-1.dist-info/licenses/LICENSE", "license")
                 archive.writestr("demo.dist-info.backup/METADATA", "backup")
+                archive.writestr("stray.dist-info", "regular file")
             return wheel.name
         """)
     output = root / "metadata"
@@ -843,20 +844,21 @@ def test_metadata_from_built_clears_every_dist_info(local_builder: Callable[[str
     assert (output / "other-2.dist-info/METADATA").read_text() == "other"
 
 
-def test_bad_wheel_metadata_from_built_wheel(local_builder: Callable[[str], Path]) -> None:
-    txt = """
-    import sys
-    from pathlib import Path
-    from zipfile import ZipFile
+@pytest.mark.parametrize(
+    "entries", [pytest.param((), id="empty"), pytest.param(("demo-1.dist-info",), id="regular-file")]
+)
+def test_bad_wheel_metadata_from_built_wheel(local_builder: Callable[[str], Path], entries: tuple[str, ...]) -> None:
+    tmp_path = local_builder(f"""
+        from pathlib import Path
+        from zipfile import ZipFile
 
-    def build_wheel(wheel_directory, config_settings=None, metadata_directory=None):
-        path = Path(wheel_directory) / "out"
-        with ZipFile(str(path), "w") as zip_file_handler:
-            pass
-        print(f"created wheel {path}")
-        return path.name
-    """
-    tmp_path = local_builder(txt)
+        def build_wheel(wheel_directory, config_settings=None, metadata_directory=None):
+            path = Path(wheel_directory) / "out"
+            with ZipFile(str(path), "w") as zip_file_handler:
+                for entry in {entries!r}:
+                    zip_file_handler.writestr(entry, "not a directory")
+            return path.name
+        """)
     frontend = SubprocessFrontend(*SubprocessFrontend.create_args_from_folder(tmp_path)[:-1])
 
     with pytest.raises(RuntimeError, match=r"no .dist-info found inside generated wheel*"):

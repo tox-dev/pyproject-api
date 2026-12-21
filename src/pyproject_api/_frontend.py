@@ -471,7 +471,7 @@ class Frontend(ABC):
             members: list[ZipInfo] = []
             with ZipFile(str(wheel), "r") as zip_file:
                 for member in zip_file.infolist():
-                    if ".dist-info" not in member.filename:
+                    if ".dist-info/" not in member.filename:
                         continue
                     root = Path(member.filename).parts[0]
                     if not root.endswith(".dist-info"):
