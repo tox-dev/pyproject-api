@@ -554,16 +554,22 @@ def test_invalid_requirement_get_requires_for_build(of_type: str, local_builder:
 @pytest.mark.parametrize("hook", ["build_sdist", "build_wheel", "build_editable"])
 def test_empty_artifact_name(hook: str, local_builder: Callable[[str], Path]) -> None:
     root = local_builder(f"""
+        import sys
+
         def {hook}(**kwargs):
             print("no artifact")
+            print("build failed", file=sys.stderr)
             return ""
         """)
     frontend = SubprocessFrontend(*SubprocessFrontend.create_args_from_folder(root)[:-1])
 
-    with pytest.raises(BackendFailed, match="empty filename") as error:
+    with pytest.raises(BackendFailed) as error:
         getattr(frontend, hook)(root / "dist")
 
-    assert "no artifact" in error.value.out
+    failed = error.value
+    assert (failed.exc_type, failed.exc_msg) == ("ValueError", f"'{hook}' on 'build_tester' returned an empty filename")
+    assert "no artifact" in failed.out
+    assert "build failed" in failed.err
 
 
 def test_bad_return_type_build_sdist(local_builder: Callable[[str], Path]) -> None:

@@ -382,6 +382,7 @@ class Frontend(ABC):
         :param sdist_directory: the folder where to build the source distribution
         :param config_settings: build arguments
         :returns: source distribution build result
+        :raises BackendFailed: if the backend returns an empty filename
         """
         sdist_directory.mkdir(parents=True, exist_ok=True)
         basename, out, err = self._send(
@@ -413,6 +414,7 @@ class Frontend(ABC):
         :param config_settings: build arguments
         :param metadata_directory: wheel metadata folder
         :returns: wheel build result
+        :raises BackendFailed: if the backend returns an empty filename
         """
         wheel_directory.mkdir(parents=True, exist_ok=True)
         basename, out, err = self._send(
@@ -437,6 +439,7 @@ class Frontend(ABC):
         :param config_settings: build arguments
         :param metadata_directory: wheel metadata folder
         :returns: wheel build result
+        :raises BackendFailed: if the backend returns an empty filename
         """
         wheel_directory.mkdir(parents=True, exist_ok=True)
         basename, out, err = self._send(
