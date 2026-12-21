@@ -382,6 +382,7 @@ class Frontend(ABC):
         :param sdist_directory: the folder where to build the source distribution
         :param config_settings: build arguments
         :returns: source distribution build result
+        :raises BackendFailed: if the backend returns an empty filename
         """
         sdist_directory.mkdir(parents=True, exist_ok=True)
         basename, out, err = self._send(
@@ -389,9 +390,16 @@ class Frontend(ABC):
             sdist_directory=sdist_directory.absolute(),
             config_settings=config_settings,
         )
-        if not isinstance(basename, str):
-            self._unexpected_response("build_sdist", basename, str, out, err)
+        basename = self._artifact_name("build_sdist", basename, out, err)
         return SdistResult(sdist_directory / basename, out, err)
+
+    def _artifact_name(self, cmd: str, basename: JsonValue, out: str, err: str) -> str:
+        if not isinstance(basename, str):
+            self._unexpected_response(cmd, basename, str, out, err)
+        if not basename:
+            msg = f"{cmd!r} on {self.backend!r} returned an empty filename"
+            raise BackendFailed({"code": None, "exc_type": "ValueError", "exc_msg": msg}, out, err)
+        return basename
 
     def build_wheel(
         self,
@@ -406,6 +414,7 @@ class Frontend(ABC):
         :param config_settings: build arguments
         :param metadata_directory: wheel metadata folder
         :returns: wheel build result
+        :raises BackendFailed: if the backend returns an empty filename
         """
         wheel_directory.mkdir(parents=True, exist_ok=True)
         basename, out, err = self._send(
@@ -414,8 +423,7 @@ class Frontend(ABC):
             config_settings=config_settings,
             metadata_directory=None if metadata_directory is None else metadata_directory.absolute(),
         )
-        if not isinstance(basename, str):
-            self._unexpected_response("build_wheel", basename, str, out, err)
+        basename = self._artifact_name("build_wheel", basename, out, err)
         return WheelResult(wheel_directory / basename, out, err)
 
     def build_editable(
@@ -431,6 +439,7 @@ class Frontend(ABC):
         :param config_settings: build arguments
         :param metadata_directory: wheel metadata folder
         :returns: wheel build result
+        :raises BackendFailed: if the backend returns an empty filename
         """
         wheel_directory.mkdir(parents=True, exist_ok=True)
         basename, out, err = self._send(
@@ -439,8 +448,7 @@ class Frontend(ABC):
             config_settings=config_settings,
             metadata_directory=None if metadata_directory is None else metadata_directory.absolute(),
         )
-        if not isinstance(basename, str):
-            self._unexpected_response("build_editable", basename, str, out, err)
+        basename = self._artifact_name("build_editable", basename, out, err)
         return EditableResult(wheel_directory / basename, out, err)
 
     def metadata_from_built(
