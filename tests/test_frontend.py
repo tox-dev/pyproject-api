@@ -843,7 +843,8 @@ def test_metadata_from_built_clears_every_dist_info(local_builder: Callable[[str
     assert (output / "other-2.dist-info/METADATA").read_text() == "other"
 
 
-def test_bad_wheel_metadata_from_built_wheel(local_builder: Callable[[str], Path]) -> None:
+@pytest.mark.parametrize("entry", [pytest.param("", id="empty"), pytest.param("demo-1.dist-info", id="regular-file")])
+def test_bad_wheel_metadata_from_built_wheel(local_builder: Callable[[str], Path], entry: str) -> None:
     txt = """
     import sys
     from pathlib import Path
@@ -852,11 +853,12 @@ def test_bad_wheel_metadata_from_built_wheel(local_builder: Callable[[str], Path
     def build_wheel(wheel_directory, config_settings=None, metadata_directory=None):
         path = Path(wheel_directory) / "out"
         with ZipFile(str(path), "w") as zip_file_handler:
-            pass
+            if ENTRY:
+                zip_file_handler.writestr(ENTRY, "not a directory")
         print(f"created wheel {path}")
         return path.name
     """
-    tmp_path = local_builder(txt)
+    tmp_path = local_builder(txt.replace("ENTRY", repr(entry)))
     frontend = SubprocessFrontend(*SubprocessFrontend.create_args_from_folder(tmp_path)[:-1])
 
     with pytest.raises(RuntimeError, match=r"no .dist-info found inside generated wheel*"):
