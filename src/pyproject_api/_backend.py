@@ -116,7 +116,10 @@ def _execute(backend_proxy, parsed_message):
     except BaseException as exception:  # ruff:ignore[catch-exception-or-base-exception]  # every failure is sent back to the frontend
         try:
             result = {
-                "code": exception.code if isinstance(exception, SystemExit) else 1,
+                # Python prints a string passed to sys.exit() and exits with status 1.
+                "code": (
+                    exception.code if isinstance(exception, SystemExit) and not isinstance(exception.code, str) else 1
+                ),
                 "exc_type": exception.__class__.__name__,
                 "exc_msg": str(exception),
             }

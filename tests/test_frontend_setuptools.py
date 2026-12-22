@@ -127,6 +127,17 @@ def test_setuptools_exception(frontend_setuptools: SubprocessFrontend) -> None:
     assert repr(context.value) != str(context.value)
 
 
+def test_setuptools_exit_message(tmp_path: Path) -> None:
+    (tmp_path / "setup.py").write_text("import sys; sys.exit('a C compiler is required')")
+    frontend = SubprocessFrontend(*SubprocessFrontend.create_args_from_folder(tmp_path)[:-1])
+
+    with pytest.raises(BackendFailed) as context:
+        frontend.build_wheel(tmp_path / "dist")
+
+    exc = context.value
+    assert (exc.code, exc.exc_type, exc.exc_msg) == (1, "SystemExit", "a C compiler is required")
+
+
 def test_bad_message(frontend_setuptools: SubprocessFrontend, tmp_path: Path) -> None:
     with frontend_setuptools._send_msg("bad_cmd", tmp_path / "a", "{{") as status:  # ruff:ignore[private-member-access]  # tests the error path of the private sender
         status.join()
