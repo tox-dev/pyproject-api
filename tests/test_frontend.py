@@ -180,6 +180,28 @@ def test_backend_output_with_invalid_bytes(
     assert (wheel, "before\\xffafter" in captured) == ("demo-1.0-py3-none-any.whl", True)
 
 
+@pytest.mark.parametrize("override", [pytest.param("cp437", id="encoding"), pytest.param("cp437:replace", id="errors")])
+@pytest.mark.parametrize(
+    ("stream", "output"), [pytest.param("stdout", "out", id="stdout"), pytest.param("stderr", "err", id="stderr")]
+)
+def test_backend_output_with_stdio_encoding_override(
+    stream: str, output: str, override: str, local_builder: Callable[[str], Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tmp_path = local_builder(f"""
+        import sys
+
+        def build_wheel(wheel_directory, config_settings=None, metadata_directory=None):
+            print("calf\\xe9", file=sys.{stream})
+            return "demo-1.0-py3-none-any.whl"
+        """)
+    monkeypatch.setenv("PYTHONIOENCODING", override)
+    frontend = SubprocessFrontend(*SubprocessFrontend.create_args_from_folder(tmp_path)[:-1])
+
+    result = frontend.build_wheel(tmp_path / "dist")
+
+    assert "calf\xe9" in getattr(result, output)
+
+
 def test_large_command_with_failed_backend(local_builder: Callable[[str], Path]) -> None:
     tmp_path = local_builder('raise RuntimeError("backend import failed")')
     frontend = SubprocessFrontend(*SubprocessFrontend.create_args_from_folder(tmp_path)[:-1])
