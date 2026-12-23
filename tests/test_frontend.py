@@ -191,7 +191,7 @@ def test_backend_output_with_stdio_encoding_override(
         import sys
 
         def build_wheel(wheel_directory, config_settings=None, metadata_directory=None):
-            print("caf\\xe9", file=sys.{stream})
+            print("calf\\xe9", file=sys.{stream})
             return "demo-1.0-py3-none-any.whl"
         """)
     monkeypatch.setenv("PYTHONIOENCODING", override)
@@ -199,7 +199,7 @@ def test_backend_output_with_stdio_encoding_override(
 
     result = frontend.build_wheel(tmp_path / "dist")
 
-    assert "caf\xe9" in getattr(result, output)
+    assert "calf\xe9" in getattr(result, output)
 
 
 def test_large_command_with_failed_backend(local_builder: Callable[[str], Path]) -> None:
