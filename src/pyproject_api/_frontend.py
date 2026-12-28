@@ -345,9 +345,7 @@ class Frontend(ABC):
         if metadata_path in project_root.parents:
             ancestor_message: Final[str] = f"the metadata directory can't contain the project root {self._root}"
             raise RuntimeError(ancestor_message)
-        if metadata_directory.is_symlink() or metadata_directory.exists():
-            ensure_empty_dir(metadata_directory)
-        metadata_directory.mkdir(parents=True, exist_ok=True)
+        ensure_empty_dir(metadata_directory)
 
     def prepare_metadata_for_build_editable(
         self,

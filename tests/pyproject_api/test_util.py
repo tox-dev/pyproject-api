@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+import os
+import sys
 from typing import TYPE_CHECKING
 
 import pytest
 
+from pyproject_api import _util
 from pyproject_api._util import ensure_empty_dir
 
 if TYPE_CHECKING:
@@ -94,3 +97,83 @@ def test_nested_cleanup_error_propagates(tmp_path: Path, mocker: MockerFixture) 
 
     assert captured.value is failure
     assert stale.read_text() == "stale metadata"
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows junctions only")
+def test_ensure_empty_dir_replaces_junction(tmp_path: Path) -> None:
+    import _winapi  # ruff: ignore[import-outside-top-level]
+
+    target = tmp_path / "target"
+    target.mkdir()
+    victim = target / "keep.txt"
+    victim.write_text("keep")
+    junction = tmp_path / "junction"
+    _winapi.CreateJunction(str(target), str(junction))
+
+    ensure_empty_dir(junction)
+
+    assert not os.path.isjunction(junction)
+    assert list(junction.iterdir()) == []
+    assert victim.read_text() == "keep"
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows junctions only")
+def test_ensure_empty_dir_replaces_dangling_junction(tmp_path: Path) -> None:
+    import _winapi  # ruff: ignore[import-outside-top-level]
+
+    target = tmp_path / "gone"
+    target.mkdir()
+    junction = tmp_path / "dangling"
+    _winapi.CreateJunction(str(target), str(junction))
+    target.rmdir()
+
+    ensure_empty_dir(junction)
+
+    assert not os.path.isjunction(junction)
+    assert list(junction.iterdir()) == []
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows junctions only")
+def test_ensure_empty_dir_removes_nested_junction(tmp_path: Path) -> None:
+    import _winapi  # ruff: ignore[import-outside-top-level]
+
+    target = tmp_path / "target"
+    target.mkdir()
+    victim = target / "keep.txt"
+    victim.write_text("keep")
+    parent = tmp_path / "parent"
+    parent.mkdir()
+    nested = parent / "nested"
+    _winapi.CreateJunction(str(target), str(nested))
+
+    ensure_empty_dir(parent)
+
+    assert list(parent.iterdir()) == []
+    assert victim.read_text() == "keep"
+
+
+def test_ensure_empty_dir_junction_mocked(tmp_path: Path, mocker: MockerFixture) -> None:
+    top = tmp_path / "top"
+    parent = tmp_path / "parent"
+    parent.mkdir()
+    nested = parent / "nested"
+    nested.mkdir()
+
+    mocker.patch.object(_util, "_is_junction", side_effect=lambda p: p in {top, nested})
+    rmdir = mocker.patch("pathlib.Path.rmdir", autospec=True)
+    mkdir = mocker.patch("pathlib.Path.mkdir", autospec=True)
+
+    ensure_empty_dir(top)
+    rmdir.assert_called_once_with(top)
+    mkdir.assert_called_once_with(top)
+
+    rmdir.reset_mock()
+    ensure_empty_dir(parent)
+    rmdir.assert_called_once_with(nested)
+
+
+def test_ensure_empty_dir_non_windows(tmp_path: Path, mocker: MockerFixture) -> None:
+    mocker.patch.object(sys, "platform", "linux")
+    target = tmp_path / "dir"
+    ensure_empty_dir(target)
+    assert list(target.iterdir()) == []
