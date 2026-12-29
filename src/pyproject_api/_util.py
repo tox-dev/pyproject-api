@@ -12,17 +12,6 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 
-def _is_junction(path: Path) -> bool:
-    if sys.platform != "win32":
-        return False
-    if sys.version_info >= (3, 12):
-        return path.is_junction()
-    try:  # pragma: no cover
-        return os.lstat(path).st_reparse_tag == stat.IO_REPARSE_TAG_MOUNT_POINT
-    except OSError:  # pragma: no cover
-        return False
-
-
 def ensure_empty_dir(path: Path) -> None:
     if path.is_symlink():
         path.unlink()
@@ -44,6 +33,17 @@ def ensure_empty_dir(path: Path) -> None:
             path.mkdir()
     else:
         path.mkdir(parents=True)
+
+
+def _is_junction(path: Path) -> bool:
+    if sys.platform != "win32":
+        return False
+    if sys.version_info >= (3, 12):
+        return path.is_junction()
+    try:  # pragma: no cover
+        return os.lstat(path).st_reparse_tag == stat.IO_REPARSE_TAG_MOUNT_POINT
+    except OSError:  # pragma: no cover
+        return False
 
 
 __all__ = [
