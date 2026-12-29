@@ -440,6 +440,10 @@ def test_create_args_from_folder_rejects_bad_build_system_type(tmp_path: Path, t
     [
         pytest.param("", id="empty"),
         pytest.param(":build", id="missing-module"),
+        pytest.param("   ", id="blank-module"),
+        pytest.param("example. .backend", id="blank-module-segment"),
+        pytest.param("example: ", id="blank-object"),
+        pytest.param("example:backend. .nested", id="blank-object-segment"),
         pytest.param("example::extra", id="empty-object"),
         pytest.param("example:build:extra", id="second-object"),
         pytest.param(".example", id="leading-dot-module"),
