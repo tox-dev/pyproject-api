@@ -40,9 +40,9 @@ def _is_junction(path: Path) -> bool:
         return False
     if sys.version_info >= (3, 12):
         return path.is_junction()
-    try:  # pragma: no cover
+    try:  # pragma: no cover # Windows Python 3.11 fallback
         return os.lstat(path).st_reparse_tag == stat.IO_REPARSE_TAG_MOUNT_POINT
-    except OSError:  # pragma: no cover
+    except OSError:  # pragma: no cover # Windows Python 3.11 fallback
         return False
 
 

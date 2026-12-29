@@ -101,7 +101,7 @@ def test_nested_cleanup_error_propagates(tmp_path: Path, mocker: MockerFixture) 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows junctions only")
 def test_ensure_empty_dir_replaces_junction(tmp_path: Path) -> None:
-    import _winapi  # ruff: ignore[import-outside-top-level]
+    import _winapi  # ruff: ignore[import-outside-top-level] # Windows-only stdlib module
 
     target = tmp_path / "target"
     target.mkdir()
@@ -119,7 +119,7 @@ def test_ensure_empty_dir_replaces_junction(tmp_path: Path) -> None:
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows junctions only")
 def test_ensure_empty_dir_replaces_dangling_junction(tmp_path: Path) -> None:
-    import _winapi  # ruff: ignore[import-outside-top-level]
+    import _winapi  # ruff: ignore[import-outside-top-level] # Windows-only stdlib module
 
     target = tmp_path / "gone"
     target.mkdir()
@@ -135,7 +135,7 @@ def test_ensure_empty_dir_replaces_dangling_junction(tmp_path: Path) -> None:
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows junctions only")
 def test_ensure_empty_dir_removes_nested_junction(tmp_path: Path) -> None:
-    import _winapi  # ruff: ignore[import-outside-top-level]
+    import _winapi  # ruff: ignore[import-outside-top-level] # Windows-only stdlib module
 
     target = tmp_path / "target"
     target.mkdir()
@@ -143,8 +143,7 @@ def test_ensure_empty_dir_removes_nested_junction(tmp_path: Path) -> None:
     victim.write_text("keep")
     parent = tmp_path / "parent"
     parent.mkdir()
-    nested = parent / "nested"
-    _winapi.CreateJunction(str(target), str(nested))
+    _winapi.CreateJunction(str(target), str(parent / "nested"))
 
     ensure_empty_dir(parent)
 
@@ -159,7 +158,7 @@ def test_ensure_empty_dir_junction_mocked(tmp_path: Path, mocker: MockerFixture)
     nested = parent / "nested"
     nested.mkdir()
 
-    mocker.patch.object(_util, "_is_junction", side_effect=lambda p: p in {top, nested})
+    mocker.patch.object(_util, "_is_junction", autospec=True, side_effect=lambda p: p in {top, nested})
     rmdir = mocker.patch("pathlib.Path.rmdir", autospec=True)
     mkdir = mocker.patch("pathlib.Path.mkdir", autospec=True)
 
