@@ -268,16 +268,6 @@ class Frontend(ABC):
         msg = f"{cmd!r} on {self.backend!r} returned {got!r} but expected type {expected_type!r}"
         raise BackendFailed({"code": None, "exc_type": TypeError.__name__, "exc_msg": msg}, out, err)
 
-    def _plain_name(self, cmd: str, basename: JsonValue, out: str, err: str) -> str:
-        if not isinstance(basename, str):
-            self._unexpected_response(cmd, basename, str, out, err)
-        # PEP 517/660 hooks return the basename of what they created in the given directory; anything else would
-        # point the caller at the directory itself or at a path outside it.
-        if basename in {"", ".."} or "\0" in basename or Path(basename).name != basename:
-            msg = f"{cmd!r} on {self.backend!r} returned {basename!r} but expected a plain name"
-            raise BackendFailed({"code": None, "exc_type": "ValueError", "exc_msg": msg}, out, err)
-        return basename
-
     @property
     def backend(self) -> str:
         """Backend key."""
@@ -357,6 +347,16 @@ class Frontend(ABC):
         if metadata_directory.is_symlink() or metadata_directory.exists():
             ensure_empty_dir(metadata_directory)
         metadata_directory.mkdir(parents=True, exist_ok=True)
+
+    def _plain_name(self, cmd: str, basename: JsonValue, out: str, err: str) -> str:
+        if not isinstance(basename, str):
+            self._unexpected_response(cmd, basename, str, out, err)
+        # PEP 517/660 hooks return the basename of what they created in the given directory; anything else would
+        # point the caller at the directory itself or at a path outside it.
+        if basename in {"", ".."} or "\0" in basename or Path(basename).name != basename:
+            msg = f"{cmd!r} on {self.backend!r} returned {basename!r} but expected a plain name"
+            raise BackendFailed({"code": None, "exc_type": "ValueError", "exc_msg": msg}, out, err)
+        return basename
 
     def prepare_metadata_for_build_editable(
         self,
