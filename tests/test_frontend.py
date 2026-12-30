@@ -719,6 +719,51 @@ def test_prepare_metadata_replaces_symlink(tmp_path: Path, hook: str, target_nam
     assert (shared / "keep.txt").read_text() == "keep me"
 
 
+@pytest.mark.parametrize(
+    "hook",
+    [
+        "build_sdist",
+        "build_wheel",
+        "build_editable",
+        "prepare_metadata_for_build_wheel",
+        "prepare_metadata_for_build_editable",
+    ],
+)
+@pytest.mark.parametrize(
+    "name",
+    [
+        pytest.param("", id="empty"),
+        pytest.param(".", id="dot"),
+        pytest.param("..", id="parent"),
+        pytest.param("../outside", id="parent-path"),
+        pytest.param("sub/name", id="nested-path"),
+        pytest.param("/outside/name", id="absolute-path"),
+        pytest.param("name/", id="trailing-separator"),
+    ],
+)
+def test_hook_result_must_be_plain_name(hook: str, name: str, local_builder: Callable[[str], Path]) -> None:
+    root = local_builder(f"""
+        import sys
+
+        def {hook}(**kwargs):
+            print("hook stdout")
+            print("hook stderr", file=sys.stderr)
+            return {name!r}
+        """)
+    frontend = SubprocessFrontend(*SubprocessFrontend.create_args_from_folder(root)[:-1])
+
+    with pytest.raises(BackendFailed) as context:
+        getattr(frontend, hook)(root / "output")
+
+    exc = context.value
+    assert (exc.exc_type, exc.exc_msg) == (
+        "ValueError",
+        f"{hook!r} on 'build_tester' returned {name!r} but expected a plain name",
+    )
+    assert "hook stdout" in exc.out
+    assert "hook stderr" in exc.err
+
+
 def test_no_wheel_prepare_metadata_for_build_wheel(local_builder: Callable[[str], Path]) -> None:
     txt = "def build_wheel(wheel_directory, config_settings=None, metadata_directory=None): return 'out'"
     tmp_path = local_builder(txt)
