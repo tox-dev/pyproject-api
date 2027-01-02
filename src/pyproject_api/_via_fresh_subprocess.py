@@ -58,6 +58,8 @@ class SubprocessFrontend(Frontend):
             stderr=PIPE,
             stdin=PIPE,
             universal_newlines=True,
+            # the backend inherits this override, None leaves both sides on the locale encoding
+            encoding=os.environ.get("PYTHONIOENCODING", "").partition(":")[0] or None,
             errors="backslashreplace",
             cwd=self._root,
             env=env,
