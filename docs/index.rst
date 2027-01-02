@@ -14,6 +14,8 @@
 Debug a build with backend settings
 -----------------------------------
 
+Run ``python -m pyproject_api`` in the project directory or pass an existing directory as the source path.
+
 Install the project's build dependencies first. To pass settings to the build backend, use ``-C KEY=VALUE`` or
 ``--config-setting KEY=VALUE``. The backend decides which settings it accepts.
 
