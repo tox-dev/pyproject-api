@@ -79,7 +79,7 @@ def test_cli_rejects_invalid_source_directory(
         pyproject_api.__main__.main([source, "--wheel"])
 
     assert exc_info.value.code == 2
-    assert f"source directory {source!r} {reason}" in capsys.readouterr().err
+    assert f"source directory '{source}' {reason}" in capsys.readouterr().err
     assert list(tmp_path.iterdir()) == [project_file]
 
 

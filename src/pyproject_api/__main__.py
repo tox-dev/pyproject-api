@@ -96,7 +96,7 @@ def main(argv: list[str]) -> None:  # simplint: ignore[unexported-public-name]  
     if not args.srcdir.is_dir():
         # Creating the default output directory would turn a typo into an empty project.
         reason = "is not a directory" if args.srcdir.exists() else "does not exist"
-        parser.error(f"source directory {str(args.srcdir)!r} {reason}")
+        parser.error(f"source directory '{args.srcdir}' {reason}")
 
     outdir = (args.outdir or args.srcdir / "dist").absolute()
     # we intentionally do not build editable distributions by default
