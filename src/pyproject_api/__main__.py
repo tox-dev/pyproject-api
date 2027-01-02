@@ -56,7 +56,7 @@ def main_parser() -> argparse.ArgumentParser:  # simplint: ignore[unexported-pub
         dest="distributions",
         action="append_const",
         const="editable",
-        help="build an editable wheel distribution",
+        help="build an editable wheel (in the editable subdirectory when combined with --wheel)",
     )
     parser.add_argument(
         "--outdir",
@@ -116,7 +116,9 @@ def main(argv: list[str]) -> None:  # simplint: ignore[unexported-public-name]  
 
     if "editable" in distributions:
         print("Building editable wheel...")  # ruff:ignore[print]  # CLI output for the user
-        res = frontend.build_editable(outdir, config_settings=settings)
+        # Backends can give both wheels the same filename.
+        editable_dir = outdir / "editable" if "wheel" in distributions else outdir
+        res = frontend.build_editable(editable_dir, config_settings=settings)
         print(res.out)  # ruff:ignore[print]  # CLI output for the user
         print(res.err, file=sys.stderr)  # ruff:ignore[print]  # CLI output for the user
 

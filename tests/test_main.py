@@ -149,3 +149,14 @@ def test_parse_args(
         assert err in captured.err
         getattr(frontend, hook).assert_called_once_with(outdir, config_settings=None)
     assert {hook for hook in banners if getattr(frontend, hook).called} == set(hooks)
+
+
+def test_cli_preserves_both_wheels(tmp_path: Path) -> None:
+    project = tmp_path / "project"
+    copytree(Path(__file__).parent / "demo_pkg_inline", project)
+    out = tmp_path / "out"
+    pyproject_api.__main__.main([str(project), "-e", "-w", "-o", str(out)])
+
+    name = "demo_pkg_inline-1.0.0-py3-none-any.whl"
+    assert (out / name).is_file()
+    assert (out / "editable" / name).is_file()
